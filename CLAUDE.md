@@ -8,7 +8,9 @@
 
 ## التقنيات
 - **Phaser 3** — `lib/phaser.min.js` (ملف واحد، في الريبو، offline)
-- **خط Cairo** — `lib/fonts/` (محفوظ محلياً، offline)
+- **خط Tajawal** — `lib/fonts/tajawal.css` + `tajawal-*.woff2` (محفوظ محلياً، offline)
+  - سبب التغيير من Cairo: Cairo يرسم الياء النهائية بدون نقاط (عادة مصرية)، Tajawal يحافظ على النقاط (عادة خليجية مناسبة لجازان)
+  - ملفات Cairo محفوظة في `lib/fonts/cairo-*.woff2` لكن غير مستخدمة حالياً
 - HTML + JavaScript خام — بدون أطر عمل أو مجمّعات (bundlers)
 - `npm start` ← يشغّل `npx serve .` على المنفذ 3000
 
@@ -44,7 +46,7 @@ sareq-alturath/
 - الرسم: بكسل آرت بأداة pxl يوم ٣٠ نوف — أو كرتوني بالكود لو فشلت
 
 ## تحذيرات تقنية
-- **الخط:** Cairo يُحمَّل قبل `new Phaser.Game()` عبر `document.fonts.load()`
+- **الخط:** Tajawal يُحمَّل قبل `new Phaser.Game()` عبر `document.fonts.load('400 16px Tajawal')`
 - **العربي في Phaser:** `rtl: true` في TextStyle يضبط اتجاه Canvas لليمين-اليسار
 - **لاحقاً مع بكسل آرت:** أضف `pixelArt: true` و`roundPixels: true` في Phaser config
 

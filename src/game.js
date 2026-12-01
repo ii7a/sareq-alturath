@@ -1,12 +1,9 @@
-// نموذج اليوم الأول والثاني: قرية رمادية + العطار + نظام الحوار
-
 class GameScene extends Phaser.Scene {
     constructor() {
         super({ key: 'GameScene' });
     }
 
     preload() {
-        // يحمّل ملف الحوارات قبل ما تبدأ اللعبة
         this.load.json('dialogues', 'src/dialogues.json');
     }
 
@@ -14,36 +11,29 @@ class GameScene extends Phaser.Scene {
         const W = this.scale.width;
         const H = this.scale.height;
 
-        // بيانات الحوارات
-        this.dialogues = this.cache.json.get('dialogues');
-
-        // حالة الحوار
+        this.dialogues   = this.cache.json.get('dialogues');
         this.dialogueOpen = false;
-        this.dialogueLine  = 0;
-        this.dialogueNpc   = null;
-        this.tooltipSeen   = false; // بعد أول ضغطة E، لا تظهر "كلام" لأي شخص
+        this.dialogueLine = 0;
+        this.dialogueNpc  = null;
+        this.tooltipSeen  = false;
 
-        // ===  خلفية ===
         this.cameras.main.setBackgroundColor('#9a9a9a');
 
-        // الأرض
         const ground = this.add.rectangle(W / 2, H - 24, W, 48, 0x6b6b6b);
-        this.physics.add.existing(ground, true); // ثابت لا يتحرك
+        this.physics.add.existing(ground, true);
 
-        // مباني القرية
         this.buildVillage(W, H);
 
-        // === العطار (NPC) ===
-        // y = H-68 عشان قاع المستطيل يلمس الأرض (H-48)
+        // العطار — قاعه يلمس الأرض (H-48)
         this.attar = this.add.rectangle(460, H - 68, 24, 40, 0x444444);
 
-        // تلميح "كلام [E]" — يظهر أول مرة فقط
+        // تلميح "كلام [E]" — أول مرة فقط
         this.attarTooltip = this.add.text(
             this.attar.x,
             this.attar.y - 26,
             'كلام  [E]',
             {
-                fontFamily: 'Cairo',
+                fontFamily: 'Tajawal',
                 fontSize: '15px',
                 color: '#ffffff',
                 rtl: true,
@@ -52,15 +42,15 @@ class GameScene extends Phaser.Scene {
             }
         ).setOrigin(0.5, 1).setDepth(5).setVisible(false);
 
-        // === البطل ===
+        // البطل
         this.player = this.add.rectangle(W - 60, H - 92, 28, 44, 0x222222);
         this.physics.add.existing(this.player);
         this.player.body.setCollideWorldBounds(true);
         this.physics.add.collider(this.player, ground);
 
-        // === واجهة المستخدم ===
+        // واجهة
         this.add.text(W - 12, 12, 'البطارية ١٪', {
-            fontFamily: 'Cairo',
+            fontFamily: 'Tajawal',
             fontSize: '18px',
             color: '#1a1a1a',
             rtl: true,
@@ -69,25 +59,25 @@ class GameScene extends Phaser.Scene {
         }).setOrigin(1, 0);
 
         this.add.text(W / 2, 12, 'القرية الرمادية', {
-            fontFamily: 'Cairo',
+            fontFamily: 'Tajawal',
             fontSize: '22px',
             color: '#1a1a1a',
             rtl: true,
         }).setOrigin(0.5, 0);
 
-        // تلميح الأزرار — أكبر من قبل، يشمل E
+        // تلميح الأزرار — 22px
         this.add.text(W - 12, H - 12,
             'الأسهم ← → للمشي   مسافة للقفز   E للكلام', {
-            fontFamily: 'Cairo',
-            fontSize: '18px',
+            fontFamily: 'Tajawal',
+            fontSize: '22px',
             color: '#1a1a1a',
             rtl: true,
+            backgroundColor: 'rgba(255,255,255,0.35)',
+            padding: { x: 6, y: 3 },
         }).setOrigin(1, 1);
 
-        // === صندوق الحوار ===
         this.createDialogueBox(W, H);
 
-        // === الأزرار ===
         this.cursors = this.input.keyboard.createCursorKeys();
         this.eKey    = this.input.keyboard.addKey(
             Phaser.Input.Keyboard.KeyCodes.E
@@ -95,7 +85,6 @@ class GameScene extends Phaser.Scene {
     }
 
     buildVillage(W, H) {
-        // [مركز x، العرض، الارتفاع]
         const buildings = [
             [80,  90, 130],
             [220, 100, 160],
@@ -112,36 +101,33 @@ class GameScene extends Phaser.Scene {
     }
 
     createDialogueBox(W, H) {
-        const boxH   = 115;
-        const boxTop = H - 5 - boxH;  // = 330
-        const textX  = W - 24;        // الحد الأيمن للنص
+        // صندوق صغير على قد سطرين — نازل لأسفل عشان الشخصيات تبان فوقه
+        const boxH   = 80;
+        const boxTop = H - boxH;   // 370 — رأس الشخصيات (358-362) يبان فوقه
+        const rX     = W - 24;
 
-        // خلفية الصندوق
         this.dlgBg = this.add.rectangle(
-            W / 2, boxTop + boxH / 2, W - 40, boxH, 0x1a1a1a
-        ).setAlpha(0.92).setStrokeStyle(1, 0x666666).setDepth(20).setVisible(false);
+            W / 2, boxTop + boxH / 2, W - 36, boxH, 0x1a1a1a
+        ).setAlpha(0.93).setStrokeStyle(1, 0x555555).setDepth(20).setVisible(false);
 
-        // اسم الشخصية — أعلى الصندوق
-        this.dlgName = this.add.text(textX, boxTop + 10, '', {
-            fontFamily: 'Cairo',
-            fontSize: '15px',
+        this.dlgName = this.add.text(rX, boxTop + 8, '', {
+            fontFamily: 'Tajawal',
+            fontSize: '14px',
             color: '#c8a96e',
             rtl: true,
         }).setOrigin(1, 0).setDepth(21).setVisible(false);
 
-        // نص الحوار
-        this.dlgText = this.add.text(textX, boxTop + 36, '', {
-            fontFamily: 'Cairo',
-            fontSize: '18px',
+        this.dlgText = this.add.text(rX, boxTop + 30, '', {
+            fontFamily: 'Tajawal',
+            fontSize: '17px',
             color: '#f0ede8',
             rtl: true,
             wordWrap: { width: W - 72 },
         }).setOrigin(1, 0).setDepth(21).setVisible(false);
 
-        // تلميح الاستمرار — أسفل يمين الصندوق
-        this.dlgHint = this.add.text(textX, H - 10, '', {
-            fontFamily: 'Cairo',
-            fontSize: '13px',
+        this.dlgHint = this.add.text(rX, H - 7, '', {
+            fontFamily: 'Tajawal',
+            fontSize: '12px',
             color: '#888888',
             rtl: true,
         }).setOrigin(1, 1).setDepth(21).setVisible(false);
@@ -152,7 +138,10 @@ class GameScene extends Phaser.Scene {
         this.dialogueOpen = true;
         this.dialogueNpc  = npcKey;
         this.dialogueLine = 0;
-        this.tooltipSeen  = true; // من الآن، لا "كلام" لأي شخص
+        this.tooltipSeen  = true;
+
+        // إخفاء التلميح فور فتح الحوار
+        this.attarTooltip.setVisible(false);
 
         this.dlgName.setText(npc.name);
         this.dlgText.setText(npc.lines[0]);
@@ -185,10 +174,9 @@ class GameScene extends Phaser.Scene {
     }
 
     update() {
-        const body            = this.player.body;
+        const body = this.player.body;
         const { left, right, space } = this.cursors;
 
-        // إذا الحوار مفتوح: أوقف البطل واستمع لـ E فقط
         if (this.dialogueOpen) {
             body.setVelocityX(0);
             if (Phaser.Input.Keyboard.JustDown(this.eKey)) {
@@ -197,31 +185,22 @@ class GameScene extends Phaser.Scene {
             return;
         }
 
-        // حركة أفقية
-        if (left.isDown) {
-            body.setVelocityX(-200);
-        } else if (right.isDown) {
-            body.setVelocityX(200);
-        } else {
-            body.setVelocityX(0);
-        }
+        if (left.isDown)       { body.setVelocityX(-200); }
+        else if (right.isDown) { body.setVelocityX(200);  }
+        else                   { body.setVelocityX(0);    }
 
-        // قفز
         if (Phaser.Input.Keyboard.JustDown(space) && body.blocked.down) {
             body.setVelocityY(-440);
         }
 
-        // هل البطل قريب من العطار؟
-        const dist      = Phaser.Math.Distance.Between(
+        const dist = Phaser.Math.Distance.Between(
             this.player.x, this.player.y,
             this.attar.x,  this.attar.y
         );
         const nearAttar = dist < 70;
 
-        // تلميح "كلام [E]" — أول مرة فقط
         this.attarTooltip.setVisible(nearAttar && !this.tooltipSeen);
 
-        // E لفتح الحوار
         if (Phaser.Input.Keyboard.JustDown(this.eKey) && nearAttar) {
             this.openDialogue('attar');
         }
@@ -247,5 +226,5 @@ function startGame() {
     new Phaser.Game(config);
 }
 
-document.fonts.load('400 16px Cairo').then(startGame);
+document.fonts.load('400 16px Tajawal').then(startGame);
 setTimeout(startGame, 1500);
