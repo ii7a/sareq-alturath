@@ -48,6 +48,11 @@ sareq-alturath/
 - **العربي في Phaser:** `rtl: true` في TextStyle يضبط اتجاه Canvas لليمين-اليسار
 - **لاحقاً مع بكسل آرت:** أضف `pixelArt: true` و`roundPixels: true` في Phaser config
 
+## قاعدة تلميح "كلام"
+تلميح "كلام [E]" يظهر أول مرة فقط — قبل أول تفاعل مع أي شخص في الجلسة.
+بعدها `tooltipSeen = true` (global flag في GameScene)، ولا يظهر التلميح لأي NPC مجدداً.
+المبرر: اللاعب تعلم الزر، ما يحتاج تذكير متكرر.
+
 ## ما ينرفع على GitHub (من البريف §١٣)
 - **لا:** `node_modules/` و`.DS_Store` و`*.env` وصور معاينة pxl (`.gif`)
 - **نعم:** `lib/phaser.min.js` و`lib/fonts/` (تبعيات إنتاج، مش مولّدة)
