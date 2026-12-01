@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سارق التراث</title>
+
+    <!-- خط Cairo محفوظ محلياً — يشتغل بدون إنترنت -->
+    <link rel="stylesheet" href="./lib/fonts/cairo.css">
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #2a2a2a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <div id="game-container"></div>
+    <script src="./lib/phaser.min.js"></script>
+    <script src="./src/game.js"></script>
+</body>
+</html>
