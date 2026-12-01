@@ -63,6 +63,7 @@ class GameScene extends Phaser.Scene {
             fontSize: '22px',
             color: '#1a1a1a',
             rtl: true,
+            padding: { x: 4, y: 6 },
         }).setOrigin(0.5, 0);
 
         // تلميح الأزرار — 22px
@@ -115,6 +116,7 @@ class GameScene extends Phaser.Scene {
             fontSize: '14px',
             color: '#c8a96e',
             rtl: true,
+            padding: { x: 4, y: 4 },
         }).setOrigin(1, 0).setDepth(21).setVisible(false);
 
         this.dlgText = this.add.text(rX, boxTop + 30, '', {
@@ -123,6 +125,7 @@ class GameScene extends Phaser.Scene {
             color: '#f0ede8',
             rtl: true,
             wordWrap: { width: W - 72 },
+            padding: { x: 4, y: 6 },
         }).setOrigin(1, 0).setDepth(21).setVisible(false);
 
         this.dlgHint = this.add.text(rX, H - 7, '', {
@@ -130,6 +133,7 @@ class GameScene extends Phaser.Scene {
             fontSize: '12px',
             color: '#888888',
             rtl: true,
+            padding: { x: 4, y: 4 },
         }).setOrigin(1, 1).setDepth(21).setVisible(false);
     }
 
@@ -226,5 +230,5 @@ function startGame() {
     new Phaser.Game(config);
 }
 
-document.fonts.load('400 16px Tajawal').then(startGame);
+document.fonts.load('400 16px Tajawal', 'ي').then(startGame);
 setTimeout(startGame, 1500);

@@ -48,6 +48,7 @@ sareq-alturath/
 ## تحذيرات تقنية
 - **الخط:** Tajawal يُحمَّل قبل `new Phaser.Game()` عبر `document.fonts.load('400 16px Tajawal')`
 - **العربي في Phaser:** `rtl: true` في TextStyle يضبط اتجاه Canvas لليمين-اليسار
+- **Padding إلزامي:** أي نص عربي جديد في Phaser لازم يكون له `padding: { x: 4, y: 6 }` على الأقل — Phaser يقص الحروف النازلة (نقاط الياء، أسفل العين) بدون هامش
 - **لاحقاً مع بكسل آرت:** أضف `pixelArt: true` و`roundPixels: true` في Phaser config
 
 ## قاعدة تلميح "كلام"
