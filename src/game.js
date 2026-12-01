@@ -24,6 +24,19 @@ class GameScene extends Phaser.Scene {
 
         this.buildVillage(W, H);
 
+        // === اختبار القدر (مؤقت) ===
+        this.potColored = false;
+        this.potGraphics = this.add.graphics();
+        this.potLabel = this.add.text(308, H - 90, 'C للتبديل | رمادي', {
+            fontFamily: 'Tajawal',
+            fontSize: '14px',
+            color: '#ffffff',
+            rtl: true,
+            backgroundColor: 'rgba(0,0,0,0.6)',
+            padding: { x: 5, y: 3 },
+        }).setOrigin(0.5, 1).setDepth(2);
+        this.drawPot(H);
+
         // العطار — قاعه يلمس الأرض (H-48)
         this.attar = this.add.rectangle(460, H - 68, 24, 40, 0x444444);
 
@@ -80,9 +93,8 @@ class GameScene extends Phaser.Scene {
         this.createDialogueBox(W, H);
 
         this.cursors = this.input.keyboard.createCursorKeys();
-        this.eKey    = this.input.keyboard.addKey(
-            Phaser.Input.Keyboard.KeyCodes.E
-        );
+        this.eKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+        this.cKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
     }
 
     buildVillage(W, H) {
@@ -177,9 +189,88 @@ class GameScene extends Phaser.Scene {
         }
     }
 
+    drawPot(H) {
+        if (H === undefined) H = this.scale.height;
+        const g  = this.potGraphics;
+        g.clear();
+
+        const c   = this.potColored;
+        const COL = c ? {
+            rim:       0xc8a97a,
+            body:      0xb5956a,
+            handles:   0x9a7a52,
+            belt:      0x8b5e3c,
+            food:      0x8b3a2a,
+            fireOuter: 0xff6600,
+            fireInner: 0xffdd00,
+            stone:     0x7a6a56,
+        } : {
+            rim:       0xb8b8b8,  // فاتح   ← بيج
+            body:      0x909090,  // وسط    ← بني حجري
+            handles:   0x787878,  // غامق   ← بني غامق
+            belt:      0x606060,  // داكن   ← بني داكن
+            food:      0x444444,  // قاتم   ← داخل القدر
+            fireOuter: 0x787878,  // رمادي متوسط (مش أبيض)
+            fireInner: 0x888888,  // رمادي متوسط أفتح قليلاً
+            stone:     0x666666,  // غامق   ← حجر داكن
+        };
+
+        // الحجم نصف طول البطل تقريباً (البطل 44px ← القدر ~22px)
+        const gndY = H - 48;      // سطح الأرض
+        const px   = 308;         // بين البيت الثاني (x≤270) والثالث (x≥348)
+        const py   = gndY - 19;   // قاع القدر يلمس رؤوس الحجار
+
+        // ١ — الحجار الثلاثة على الأرض (تُرسم أول)
+        g.fillStyle(COL.stone);
+        g.fillEllipse(px - 11, gndY - 4, 11, 7);  // يسار
+        g.fillEllipse(px + 11, gndY - 4, 11, 7);  // يمين
+        g.fillEllipse(px,      gndY - 5,  8, 6);  // وسط (أصغر)
+
+        // ٢ — شعلات صغيرة بين الحجار (تُرسم قبل القدر فتختفي تحته)
+        const ft = gndY - 16;  // رأس الشعلة (يقع تحت القدر، مخفي)
+        g.fillStyle(COL.fireInner);
+        g.fillTriangle(px - 7, gndY - 2, px - 3, ft,     px + 1, gndY - 2);
+        g.fillStyle(COL.fireOuter);
+        g.fillTriangle(px - 2, gndY - 2, px + 2, ft - 4, px + 6, gndY - 2);
+        g.fillStyle(COL.fireInner);
+        g.fillTriangle(px - 4, gndY - 2, px,     ft - 2, px + 4, gndY - 2);
+
+        // ٣ — جسم القدر (شبه منحرف ~22px ارتفاعاً)
+        g.fillStyle(COL.body);
+        g.fillPoints([
+            { x: px - 13, y: py - 11 },
+            { x: px + 13, y: py - 11 },
+            { x: px + 10, y: py + 11 },
+            { x: px - 10, y: py + 11 },
+        ], true);
+
+        // ٤ — الحافة العلوية
+        g.fillStyle(COL.rim);
+        g.fillRect(px - 14, py - 15, 28, 4);
+
+        // ٥ — الأكل داخل الفتحة
+        g.fillStyle(COL.food);
+        g.fillEllipse(px, py - 11, 20, 6);
+
+        // ٦ — الحزام البارز
+        g.fillStyle(COL.belt);
+        g.fillRect(px - 12, py - 1, 24, 4);
+
+        // ٧ — اليدان
+        g.fillStyle(COL.handles);
+        g.fillRect(px - 20, py - 5, 8, 8);  // يسار
+        g.fillRect(px + 12, py - 5, 8, 8);  // يمين
+    }
+
     update() {
         const body = this.player.body;
         const { left, right, space } = this.cursors;
+
+        if (Phaser.Input.Keyboard.JustDown(this.cKey)) {
+            this.potColored = !this.potColored;
+            this.potLabel.setText('C للتبديل | ' + (this.potColored ? 'ملوّن' : 'رمادي'));
+            this.drawPot();
+        }
 
         if (this.dialogueOpen) {
             body.setVelocityX(0);
