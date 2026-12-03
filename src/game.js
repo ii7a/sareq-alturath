@@ -56,25 +56,24 @@ class GameScene extends Phaser.Scene {
         }).setOrigin(0.5, 1).setDepth(2);
         this.drawPot(H);
 
-        // العطار — قاعه يلمس الأرض (H-48)
-        this.attar = this.add.rectangle(460, H - 68, 24, 40, 0x444444);
+        // حالة المهمة
+        this.questStarted = false;   // صارت true بعد ما تخلص الجدة كلامها الأول
 
-        // تلميح "كلام [E]" — أول مرة فقط
-        this.attarTooltip = this.add.text(
-            this.attar.x,
-            this.attar.y - 26,
-            'كلام  [E]',
-            {
-                fontFamily: 'Tajawal',
-                fontSize: '15px',
-                color: '#ffffff',
-                rtl: true,
-                backgroundColor: 'rgba(0,0,0,0.65)',
-                padding: { x: 8, y: 4 },
-            }
-        ).setOrigin(0.5, 1).setDepth(5).setVisible(false);
+        // أهل القرية — قاع كل شخص يلمس الأرض (H-48)
+        this.npcs = [];
+        this.addNpc('attar',   460,  40, 0x444444);
+        this.addNpc('grandma', 2200, 34, 0x555555);   // آخر القرية يمين، قدام بيتها
 
-        // البطل
+        // تلميح "كلام [E]" — واحد مشترك، يظهر أول مرة فقط
+        this.talkTooltip = this.add.text(0, 0, 'كلام  [E]', {
+            fontFamily: 'Tajawal',
+            fontSize: '15px',
+            color: '#ffffff',
+            rtl: true,
+            backgroundColor: 'rgba(0,0,0,0.65)',
+            padding: { x: 8, y: 6 },
+        }).setOrigin(0.5, 1).setDepth(5).setVisible(false);
+
         // البطل — يبدأ يسار القرية
         this.player = this.add.rectangle(60, H - 92, 28, 44, 0x222222);
         this.physics.add.existing(this.player);
@@ -111,11 +110,20 @@ class GameScene extends Phaser.Scene {
             padding: { x: 6, y: 3 },
         }).setOrigin(1, 1).setScrollFactor(0);
 
+        this.createIngredientList(W);
         this.createDialogueBox(W, H);
 
         this.cursors = this.input.keyboard.createCursorKeys();
         this.eKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
         this.cKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
+
+        // === اختبار مؤقت للخطوة ٤: الأرقام ١-٤ تعلّم الخانات — ينشال في الخطوة ٥ ===
+        const testKeys = { ONE: 'meat', TWO: 'spices', THREE: 'wood', FOUR: 'khameer' };
+        for (const [code, ing] of Object.entries(testKeys)) {
+            this.input.keyboard.on('keydown-' + code, () => {
+                if (this.questStarted) this.collectIngredient(ing);
+            });
+        }
     }
 
     buildVillage(H) {
@@ -188,18 +196,113 @@ class GameScene extends Phaser.Scene {
         }).setOrigin(1, 1).setDepth(21).setScrollFactor(0).setVisible(false);
     }
 
+    // قائمة المكونات فوق يمين — ٤ خانات، مخفية لين تخلص الجدة كلامها
+    createIngredientList(W) {
+        const names  = this.dialogues.ingredients;
+        const order  = ['meat', 'spices', 'wood', 'khameer'];   // من اليمين لليسار
+        const slotW  = 72;
+        const slotH  = 34;
+        const gap    = 6;
+        const top    = 12;
+
+        this.collected = {};      // المكونات اللي انجمعت: { meat: true, ... }
+        this.slots     = {};
+        this.ingredientUi = this.add.container(0, 0).setScrollFactor(0).setDepth(10).setVisible(false);
+
+        order.forEach((key, i) => {
+            const cx = W - 12 - slotW / 2 - i * (slotW + gap);
+            const cy = top + slotH / 2;
+
+            const box = this.add.rectangle(cx, cy, slotW, slotH, COLORS.gray)
+                .setStrokeStyle(2, COLORS.black);
+            const label = this.add.text(cx + 6, cy, names[key], {
+                fontFamily: 'Tajawal',
+                fontSize: '13px',
+                color: '#1b1b1b',
+                rtl: true,
+                padding: { x: 4, y: 6 },
+            }).setOrigin(0.5, 0.5);
+
+            // علامة صح مرسومة (مخفية لين ينجمع المكون)
+            const check = this.add.graphics();
+            check.lineStyle(3, COLORS.black);
+            check.beginPath();
+            check.moveTo(cx - slotW / 2 + 6,  cy);
+            check.lineTo(cx - slotW / 2 + 10, cy + 5);
+            check.lineTo(cx - slotW / 2 + 17, cy - 6);
+            check.strokePath();
+            check.setVisible(false);
+
+            this.ingredientUi.add([box, label, check]);
+            this.slots[key] = { box, label, check };
+        });
+    }
+
+    showIngredientList() {
+        this.ingredientUi.setVisible(true);
+    }
+
+    // يعلّم خانة المكون — تنادى لما الشخص يعطيك مكونه (الخطوة ٥)
+    collectIngredient(key) {
+        if (this.collected[key]) return;
+        this.collected[key] = true;
+        const slot = this.slots[key];
+        slot.box.setFillStyle(COLORS.plaster);
+        slot.check.setVisible(true);
+    }
+
+    // يضيف شخص في القرية: مستطيل مؤقت، قاعه على الأرض
+    addNpc(key, x, height, color) {
+        const groundTop = this.scale.height - 48;
+        const sprite = this.add.rectangle(x, groundTop - height / 2, 24, height, color)
+            .setStrokeStyle(2, COLORS.black);
+        this.npcs.push({ key, sprite });
+    }
+
+    // أقرب شخص للبطل في مدى الكلام، أو null
+    nearestNpc() {
+        let best = null;
+        let bestDist = 70;
+        for (const npc of this.npcs) {
+            const d = Phaser.Math.Distance.Between(
+                this.player.x, this.player.y, npc.sprite.x, npc.sprite.y
+            );
+            if (d < bestDist) { best = npc; bestDist = d; }
+        }
+        return best;
+    }
+
+    // وش يقول الشخص الحين — حسب حالة المهمة
+    talkTo(npcKey) {
+        if (npcKey === 'grandma') {
+            if (!this.questStarted) {
+                this.openDialogue('grandma', 'intro', () => {
+                    this.questStarted = true;
+                    this.showIngredientList();
+                });
+            } else {
+                this.openDialogue('grandma', 'waiting');
+            }
+            return;
+        }
+        // باقي الناس: كلام التذمر (الطلبات تجي في الخطوة ٥)
+        this.openDialogue(npcKey, 'idle');
+    }
+
     // npcKey: مين يتكلم (attar, grandma...)
     // stateKey: أي مجموعة كلام (idle, request, waiting, thanks, intro, return)
-    openDialogue(npcKey, stateKey) {
+    // onDone: (اختياري) يشتغل لما ينسكر الحوار
+    openDialogue(npcKey, stateKey, onDone) {
         const npc          = this.dialogues[npcKey];
         this.dialogueLines = npc[stateKey];
+        this.dialogueDone  = onDone || null;
         this.dialogueOpen  = true;
         this.dialogueNpc   = npcKey;
         this.dialogueLine  = 0;
         this.tooltipSeen   = true;
 
         // إخفاء التلميح فور فتح الحوار
-        this.attarTooltip.setVisible(false);
+        this.talkTooltip.setVisible(false);
 
         this.dlgName.setText(npc.name);
         this.dlgText.setText(this.dialogueLines[0]);
@@ -228,6 +331,10 @@ class GameScene extends Phaser.Scene {
             this.dlgName.setVisible(false);
             this.dlgText.setVisible(false);
             this.dlgHint.setVisible(false);
+
+            const done = this.dialogueDone;
+            this.dialogueDone = null;
+            if (done) done();
         }
     }
 
@@ -330,16 +437,18 @@ class GameScene extends Phaser.Scene {
             body.setVelocityY(-440);
         }
 
-        const dist = Phaser.Math.Distance.Between(
-            this.player.x, this.player.y,
-            this.attar.x,  this.attar.y
-        );
-        const nearAttar = dist < 70;
+        const near = this.nearestNpc();
 
-        this.attarTooltip.setVisible(nearAttar && !this.tooltipSeen);
+        // التلميح فوق راس أقرب شخص — قبل أول كلام بس
+        if (near && !this.tooltipSeen) {
+            const s = near.sprite;
+            this.talkTooltip.setPosition(s.x, s.y - s.height / 2 - 6).setVisible(true);
+        } else {
+            this.talkTooltip.setVisible(false);
+        }
 
-        if (Phaser.Input.Keyboard.JustDown(this.eKey) && nearAttar) {
-            this.openDialogue('attar', 'idle');
+        if (Phaser.Input.Keyboard.JustDown(this.eKey) && near) {
+            this.talkTo(near.key);
         }
     }
 }
