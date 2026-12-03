@@ -188,20 +188,23 @@ class GameScene extends Phaser.Scene {
         }).setOrigin(1, 1).setDepth(21).setScrollFactor(0).setVisible(false);
     }
 
-    openDialogue(npcKey) {
-        const npc         = this.dialogues[npcKey];
-        this.dialogueOpen = true;
-        this.dialogueNpc  = npcKey;
-        this.dialogueLine = 0;
-        this.tooltipSeen  = true;
+    // npcKey: مين يتكلم (attar, grandma...)
+    // stateKey: أي مجموعة كلام (idle, request, waiting, thanks, intro, return)
+    openDialogue(npcKey, stateKey) {
+        const npc          = this.dialogues[npcKey];
+        this.dialogueLines = npc[stateKey];
+        this.dialogueOpen  = true;
+        this.dialogueNpc   = npcKey;
+        this.dialogueLine  = 0;
+        this.tooltipSeen   = true;
 
         // إخفاء التلميح فور فتح الحوار
         this.attarTooltip.setVisible(false);
 
         this.dlgName.setText(npc.name);
-        this.dlgText.setText(npc.lines[0]);
+        this.dlgText.setText(this.dialogueLines[0]);
         this.dlgHint.setText(
-            npc.lines.length === 1 ? 'E للإغلاق' : 'E للمتابعة'
+            this.dialogueLines.length === 1 ? 'E للإغلاق' : 'E للمتابعة'
         );
 
         this.dlgBg.setVisible(true);
@@ -211,12 +214,12 @@ class GameScene extends Phaser.Scene {
     }
 
     advanceDialogue() {
-        const npc = this.dialogues[this.dialogueNpc];
+        const lines = this.dialogueLines;
         this.dialogueLine++;
 
-        if (this.dialogueLine < npc.lines.length) {
-            this.dlgText.setText(npc.lines[this.dialogueLine]);
-            const isLast = this.dialogueLine === npc.lines.length - 1;
+        if (this.dialogueLine < lines.length) {
+            this.dlgText.setText(lines[this.dialogueLine]);
+            const isLast = this.dialogueLine === lines.length - 1;
             this.dlgHint.setText(isLast ? 'E للإغلاق' : 'E للمتابعة');
         } else {
             this.dialogueOpen = false;
@@ -336,7 +339,7 @@ class GameScene extends Phaser.Scene {
         this.attarTooltip.setVisible(nearAttar && !this.tooltipSeen);
 
         if (Phaser.Input.Keyboard.JustDown(this.eKey) && nearAttar) {
-            this.openDialogue('attar');
+            this.openDialogue('attar', 'idle');
         }
     }
 }
