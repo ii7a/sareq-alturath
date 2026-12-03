@@ -10,9 +10,6 @@ const COLORS = {
     gray:    0x9A9A9A,  // رمادي الناسخ
 };
 
-// ألوان مشتقة للعالم (مو ألوان نقش — النقش يرجع بس بعد الطبخ)
-const EARTH = 0xA8834F;   // خوص أغمق
-
 // كل مكون ينجمع = مجموعة جديدة تاخذ لونها الكامل (النقش والموجة لنهاية الطبخ):
 //   مجموعة ٠ (أول مكون):  السما والأرض
 //   مجموعة ١ (الثاني):    الأبواب والشبابيك
@@ -57,6 +54,77 @@ function pixelDiamond(g, cx, cy, color) {
         if (half >= 1) px(g, color, cx - half + 1, cy + dy, half * 2 - 1, 1);
     }
 }
+
+// يرسم رسمة بكسل من سطور نص: كل حرف = بكسل، والنقطة '.' = فاضي
+// pal: { حرف: لون }. (ox, oy) = زاوية الرسمة الفوق يسار بوحدة بكسل رسم
+// يدمج البكسلات المتتالية بنفس اللون في مستطيل واحد (أخف على الجهاز)
+function drawSprite(g, rows, ox, oy, pal) {
+    rows.forEach((row, y) => {
+        let x = 0;
+        while (x < row.length) {
+            const ch = row[x];
+            let run = 1;
+            while (x + run < row.length && row[x + run] === ch) run++;
+            if (ch !== '.') px(g, pal[ch], ox + x, oy + y, run, 1);
+            x += run;
+        }
+    });
+}
+
+// الأغراض الأربعة بالبكسل (K = أسود الخط)
+const ITEM_SPRITES = {
+    // كيس هيل: كيس خوص مربوط، وفيه حبات هيل خضرا
+    cardamom: {
+        rows: [
+            '...KKK...',
+            '..KtttK..',
+            '...KtK...',
+            '..KsssK..',
+            '.KsssssK.',
+            'KssdsssK.',
+            'KsssssdsK',
+            'KsdsssssK',
+            '.KsssssK.',
+            '..KKKKK..',
+        ],
+        pal: { K: 0x1B1B1B, s: 0xC49A62, t: 0x8e5e36, d: 0x7c9a4a },
+    },
+    // سكين: نصل فضي للجهة اليسار ومقبض خشب
+    knife: {
+        rows: [
+            '..KKKKKKKK.....',
+            '.KllllllllKKKKK',
+            'KlllllllllKhhhK',
+            '.KKKKKKKKKKKKKK',
+        ],
+        pal: { K: 0x1B1B1B, l: 0xd8d8d8, h: 0x7a4e2d },
+    },
+    // حبل ملفوف: لفات بلونين
+    rope: {
+        rows: [
+            '..KKKKKKK..',
+            '.KrRrRrRrK.',
+            'KrRKKKKKRrK',
+            'KRrK...KrRK',
+            'KrRKKKKKRrK',
+            '.KRrRrRrRK.',
+            '..KKKKKKK..',
+        ],
+        pal: { K: 0x1B1B1B, r: 0xC49A62, R: 0xa07a48 },
+    },
+    // جمرة: حجر مدوّر قلبه أحمر وبرتقالي وأصفر
+    ember: {
+        rows: [
+            '..KKK..',
+            '.KoyoK.',
+            'KorrroK',
+            'KrroyrK',
+            '.KrrrK.',
+            '..KKK..',
+        ],
+        pal: { K: 0x1B1B1B, o: 0xe36b2a, y: 0xE3B02A, r: 0xC0272D },
+    },
+};
 
 // '#2f6fd0' ← 0x2f6fd0 (ألوان المرجع مكتوبة بهالشكل)
 function hexInt(hex) {
@@ -169,10 +237,11 @@ class GameScene extends Phaser.Scene {
         const gy = H - 48;
         this.items = [];
         // y = قاعدة الغرض (المكان اللي قاعد عليه)
-        this.addItem('cardamom', 'attar',      1372, gy - 30);  // على بسطة السوق
-        this.addItem('knife',    'butcher',    1962, gy - 22);  // على كومة الحطب
+        // كل الأرقام مضاعفات 3 عشان البكسل يبقى حاد
+        this.addItem('cardamom', 'attar',      1398, gy - 36);  // على طاولة الكشك، جنب الجرار
+        this.addItem('knife',    'butcher',    1962, gy - 21);  // فوق كومة الحطب
         this.addItem('rope',     'woodcutter', 1590, gy);       // على الأرض بين البيوت
-        this.addItem('ember',    'baker',      2088, gy);       // جنب نار رجال الحطب
+        this.addItem('ember',    'baker',      2097, gy);       // جنب نار رجال الحطب
 
         // تلميح "خذ [E]" — واحد مشترك، يطلع فوق الغرض اللي جنبك
         this.pickTooltip = this.makeTooltip(this.dialogues.messages.pickHint);
@@ -216,10 +285,6 @@ class GameScene extends Phaser.Scene {
 
         this.createIngredientList(W);
         this.createReturnHint(W);
-
-        // طبقة الوميض (بيضاء وشفافة لين ينجمع مكون)
-        this.flash = this.add.rectangle(W / 2, H / 2, W, H, 0xffffff)
-            .setScrollFactor(0).setDepth(30).setAlpha(0);
         this.createDialogueBox(W, H);
 
         this.cursors = this.input.keyboard.createCursorKeys();
@@ -284,41 +349,93 @@ class GameScene extends Phaser.Scene {
         this.drawPlaces();
     }
 
-    // يرسم السوق والحطب والنار بدرجة لون مجموعة ٢
+    // السوق ونار رجال الحطب وكومة حطبهم — بالبكسل، بدرجة لون مجموعة ٢
+    // الكشك والنار منقولة من ref/pixel-jazan-draw.py: نفس الأشكال والألوان
+    // المرجع أرضه على 150 وعندنا 134، فكل y من المرجع ينقص 16 (الأحجام 1:1)
     drawPlaces() {
-        const gy = this.scale.height - 48;
-        const g  = this.placesGfx;
-        const c  = (gray, color) => mixColor(gray, color, this.groupMix[2]);
+        const g   = this.placesGfx;
+        const m   = this.groupMix[2];
+        const col = (hex) => mixColor(toGray(hexInt(hex)), hexInt(hex), m);
+        const K   = COLORS.black;
+        const dy  = -16;                      // تحويل y من المرجع
         g.clear();
-        g.lineStyle(2, COLORS.black);
 
-        // بسطة السوق: طاولة وعمودين ومظلة
-        g.fillStyle(c(0x7a7a7a, COLORS.palm));
-        g.fillRect(1325, gy - 30, 80, 30);  g.strokeRect(1325, gy - 30, 80, 30);   // الطاولة
-        g.fillStyle(c(0x5a5a5a, EARTH));
-        g.fillRect(1327, gy - 80, 5, 50);   g.strokeRect(1327, gy - 80, 5, 50);    // عمود يسار
-        g.fillRect(1398, gy - 80, 5, 50);   g.strokeRect(1398, gy - 80, 5, 50);    // عمود يمين
-        g.fillStyle(c(0xb0b0b0, COLORS.red));
-        g.fillTriangle(1315, gy - 78, 1365, gy - 100, 1415, gy - 78);               // المظلة
-        g.strokeTriangle(1315, gy - 78, 1365, gy - 100, 1415, gy - 78);
+        const R    = col('#C0272D');          // أحمر النقش
+        const Y    = col('#E3B02A');          // أصفر النقش
+        const KH   = col('#C49A62');          // خوص
+        const wood = col('#7a4e2d');          // خشب (أعمدة ورجول)
 
-        // كومة حطب رجال الحطب
-        g.fillStyle(c(0x6e6e6e, EARTH));
-        for (let i = 0; i < 3; i++) {
-            g.fillRect(1945, gy - 8 - i * 7, 46 - i * 8, 7);
-            g.strokeRect(1945, gy - 8 - i * 7, 46 - i * 8, 7);
+        // مستطيل زي PIL: (x0,y0)-(x1,y1) شامل الطرفين، ومعه خط أسود لو outline
+        const rect = (x0, y0, x1, y1, fill, outline) => {
+            if (outline) {
+                px(g, K, x0, y0 + dy, x1 - x0 + 1, y1 - y0 + 1);
+                px(g, fill, x0 + 1, y0 + 1 + dy, x1 - x0 - 1, y1 - y0 - 1);
+            } else {
+                px(g, fill, x0, y0 + dy, x1 - x0 + 1, y1 - y0 + 1);
+            }
+        };
+        const disc = (x, y, r, c) => {
+            for (let ddy = -r; ddy <= r; ddy++) {
+                const w = Math.floor(Math.sqrt(r * r - ddy * ddy));
+                px(g, c, x - w, y + ddy + dy, w * 2 + 1, 1);
+            }
+        };
+
+        // ===== الكشك (mx في المرجع = 114، عندنا 441) =====
+        const mx = 441;
+        // العمودين
+        for (const p of [mx, mx + 30]) rect(p, 122, p + 1, 149, wood);
+        // المظلة الحمرا بخط أسود
+        rect(mx - 2, 116, mx + 33, 122, R, true);
+        // الشرشبة: مثلثات صفرا نازلة تحت المظلة، بخط أسود، ورا بعض كل 5
+        for (let x = mx - 2; x < mx + 31; x += 5) {
+            // صف 123: KYYYYK — صف 124: KYYYYK — صف 125: .KYYK. — صف 126: .KYYK. — صف 127: ..KK..
+            px(g, K, x,     123 + dy, 6, 1); px(g, Y, x + 1, 123 + dy, 4, 1);
+            px(g, K, x,     124 + dy, 6, 1); px(g, Y, x + 1, 124 + dy, 4, 1);
+            px(g, K, x + 1, 125 + dy, 4, 1); px(g, Y, x + 2, 125 + dy, 2, 1);
+            px(g, K, x + 1, 126 + dy, 4, 1); px(g, Y, x + 2, 126 + dy, 2, 1);
+            px(g, K, x + 2, 127 + dy, 2, 1);
+        }
+        // الطاولة (خوص بخط أسود) ورجولها
+        rect(mx + 2, 138, mx + 29, 142, KH, true);
+        rect(mx + 4, 142, mx + 6, 149, wood);
+        rect(mx + 25, 142, mx + 27, 149, wood);
+        // جرتين فخار على الطاولة: جسم مدوّر ورقبة أغمق
+        for (const jx of [mx + 8, mx + 16]) {
+            disc(jx, 134, 4, col('#b5653a'));
+            rect(jx - 2, 128, jx + 2, 130, col('#8f4a28'));
         }
 
-        // نار رجال الحطب: حجار وشعلة
-        g.fillStyle(0x666666);
-        g.fillEllipse(2050, gy - 4, 12, 8);
-        g.fillEllipse(2070, gy - 4, 12, 8);
-        g.fillStyle(c(0x888888, COLORS.yellow));
-        g.fillTriangle(2048, gy - 4, 2060, gy - 30, 2072, gy - 4);
-        g.strokeTriangle(2048, gy - 4, 2060, gy - 30, 2072, gy - 4);
+        // ===== نار رجال الحطب (fx في المرجع = 210، عندنا 684) =====
+        const fx = 684;
+        // حطب تحت النار
+        for (let k = 0; k < 3; k++) rect(fx - 4 + k * 5, 149, fx - 1 + k * 5, 151, col('#6b4226'));
+        // المثلث الأصفر بخط أسود: من (fx,150) لـ (fx+4,140) لـ (fx+8,150)
+        for (let y = 140; y <= 150; y++) {
+            const half = Math.round(4 * (y - 140) / 10);
+            const x0 = fx + 4 - half, w = half * 2 + 1;
+            px(g, K, x0, y + dy, w, 1);
+            if (w > 2 && y < 150) px(g, Y, x0 + 1, y + dy, w - 2, 1);
+        }
+        // القلب الأحمر: من (fx+2,150) لـ (fx+4,145) لـ (fx+6,150)
+        for (let y = 145; y < 150; y++) {
+            const half = Math.round(2 * (y - 145) / 5);
+            px(g, R, fx + 4 - half, y + dy, half * 2 + 1, 1);
+        }
+
+        // ===== كومة حطب رجال الحطب: جذعين تحت وواحد فوقهم =====
+        const log = (x, yTop) => {
+            px(g, K, x, yTop, 8, 4);
+            px(g, col('#8e5e36'), x + 1, yTop + 1, 6, 2);
+            px(g, KH, x + 6, yTop + 1, 1, 2);                 // وجه الجذع المقطوع
+        };
+        const G = (this.scale.height - 48) / PX;              // 134
+        log(648, G - 4);
+        log(655, G - 4);
+        log(651, G - 7);
     }
 
-    // تنادى مع كل مكون ينجمع: المجموعة الجاية تتلوّن خلال ثانية، مع وميض خفيف
+    // تنادى مع كل مكون ينجمع: المجموعة الجاية تتلوّن بهدوء خلال ثانية
     raiseColorLevel() {
         const group = Object.keys(this.collected).length - 1;   // ٠..٣
         const anim  = { t: 0 };
@@ -332,10 +449,6 @@ class GameScene extends Phaser.Scene {
                 this.applyColorMix(group);
             },
         });
-
-        // وميض: طبقة بيضاء خفيفة فوق الشاشة تختفي خلال ثانية
-        this.flash.setAlpha(0.35);
-        this.tweens.add({ targets: this.flash, alpha: 0, duration: 1000, ease: 'Quad.easeOut' });
     }
 
     // يطبّق درجة المجموعة على أشياءها — يعيد رسم اللي يخصها بس (أخف على الجهاز)
@@ -349,41 +462,15 @@ class GameScene extends Phaser.Scene {
     }
 
     // يضيف غرض في القرية — key: اسمه، owner: الشخص اللي يطلبه
-    // الرسمة تطلع لفوق من (x, y) — y قاعدة الغرض
+    // الرسمة بكسل من ITEM_SPRITES، تطلع لفوق من (x, y) — y قاعدة الغرض
+    // الأغراض رمادية (نفس ألوانها بعد تحويلها لرمادي) لأنها تنشال قبل ما ترجع الألوان كلها
     addItem(key, owner, x, y) {
         const g = this.add.graphics({ x, y }).setDepth(3);
-        g.lineStyle(2, COLORS.black);
-        let h;   // ارتفاع الرسمة — عشان تلميح "خذ [E]" يطلع فوقها
-
-        if (key === 'cardamom') {          // كيس هيل: كيس منفوخ ورقبة مربوطة
-            g.fillStyle(0xb0b0b0);
-            g.fillRoundedRect(-12, -22, 24, 22, 6);  g.strokeRoundedRect(-12, -22, 24, 22, 6);
-            g.fillRect(-5, -29, 10, 8);              g.strokeRect(-5, -29, 10, 8);     // الرقبة
-            g.lineStyle(3, COLORS.black);
-            g.strokeLineShape(new Phaser.Geom.Line(-7, -24, 7, -24));                   // الربطة
-            h = 29;
-        } else if (key === 'knife') {      // سكين: نصل مدبب ومقبض أسود
-            g.fillStyle(0xd8d8d8);
-            g.fillTriangle(-22, -4, 8, -11, 8, 0);  g.strokeTriangle(-22, -4, 8, -11, 8, 0);
-            g.fillStyle(COLORS.black);
-            g.fillRoundedRect(8, -9, 16, 8, 2);
-            h = 11;
-        } else if (key === 'rope') {       // حبل ملفوف: لفتين
-            g.lineStyle(5, 0x707070);
-            g.strokeCircle(0, -14, 12);
-            g.strokeCircle(0, -14, 5);
-            g.lineStyle(2, COLORS.black);
-            g.strokeCircle(0, -14, 15);
-            h = 29;
-        } else if (key === 'ember') {      // جمرة: حجر مدوّر بشقوق
-            g.fillStyle(0x8a8a8a);
-            g.fillCircle(0, -10, 10);  g.strokeCircle(0, -10, 10);
-            g.lineStyle(2, 0x5a5a5a);
-            g.strokeLineShape(new Phaser.Geom.Line(-5, -13, 2, -8));
-            g.strokeLineShape(new Phaser.Geom.Line(2, -8, 6, -12));
-            h = 20;
-        }
-
+        const { rows, pal } = ITEM_SPRITES[key];
+        const grayPal = {};
+        for (const ch in pal) grayPal[ch] = toGray(pal[ch]);
+        drawSprite(g, rows, -Math.floor(rows[0].length / 2), -rows.length, grayPal);
+        const h = rows.length * PX;   // ارتفاع الرسمة — عشان تلميح "خذ [E]" يطلع فوقها
         this.items.push({ key, owner, x, y, h, gfx: g, taken: false });
     }
 
@@ -574,7 +661,7 @@ class GameScene extends Phaser.Scene {
             [293, 36, 46],
             [357, 30, 56],
             [420, 34, 44],
-            [490, 40, 50],
+            [496, 40, 50],   // مزحوح شوي يمين عشان الكشك يتسع بينه وبين اللي قبله
             [563, 30, 46],
             [633, 34, 54],
             [757, 44, 50],
