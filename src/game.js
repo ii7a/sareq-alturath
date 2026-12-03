@@ -126,6 +126,161 @@ const ITEM_SPRITES = {
     },
 };
 
+// ===== الناس بالبكسل =====
+// كل رسمة تطالع يمين (البطل يلتفت يسار بـ flipX). ارتفاع الشخص 17 بكسل رسم (51 شاشة)
+// = أقصر شوي من إطار الباب (18). K = أسود الخط، S = بشرة (من المرجع)
+// لبس أهل القرية بسيط مؤقت — ينتظر مراجعة واحد من جازان (CLAUDE.md)
+const SKIN = 0xc68a5a;
+const PEOPLE = {
+    // البطل: ثوب أبيض وشماغ أحمر وأبيض وعقال أسود — ٣ رسمات: وقوف ومشي ١ ومشي ٢
+    hero: {
+        body: [
+            '..KKKK..',
+            '.KKKKKK.',     // العقال
+            'KRWRWRWK',     // الشماغ
+            'KWSSSSWK',
+            'KRSSKSRK',     // العين
+            'KWSSSSWK',
+            'KRWWWWRK',     // طرف الشماغ على الكتف
+            'KWWWWWWK',     // الثوب
+            'KWWWWWWK',
+            'KWWWWSWK',     // اليد
+            'KWWWWWWK',
+            'KWWWWWWK',
+            'KWWWWWWK',
+            'KWWWWWWK',
+            'KWWWWWWK',
+            'KKKKKKKK',
+        ],
+        feet: { stand: '.KK..KK.', walk1: 'KK....KK', walk2: '...KK...' },
+        pal: { K: 0x1B1B1B, W: 0xffffff, R: 0xC0272D, S: SKIN },
+    },
+    // العطار: ثوب خوص، وبيده كيس أخضر صغير
+    attar: {
+        rows: [
+            '..KKKK..',
+            '.KCCCCK.',     // طاقية
+            '.KSSSSK.',
+            '.KSSKSK.',
+            '.KSSSSK.',
+            '..KSSK..',
+            '.KTTTTK.',
+            'KTTTTTTK',
+            'KTTTTTTK',
+            'KTTTTSTK',
+            'KTTKKKKK',     // الكيس
+            'KTTKgggK',
+            'KTTKgdgK',
+            'KTTKKKKK',
+            'KTTTTTTK',
+            'KKKKKKKK',
+            '.KK..KK.',
+        ],
+        pal: { K: 0x1B1B1B, C: 0xF3EEE6, S: SKIN, T: 0xC49A62, g: 0x1F7A45, d: 0xE3B02A },
+    },
+    // الجزار: ثوب أبيض وعليه مريلة زرقا
+    butcher: {
+        rows: [
+            '..KKKK..',
+            '.KCCCCK.',
+            '.KSSSSK.',
+            '.KSSKSK.',
+            '.KSSSSK.',
+            '..KSSK..',
+            '.KWAAWK.',     // حمّالات المريلة
+            'KWAAAAWK',
+            'KWAAAAWK',
+            'KWAAAASK',
+            'KWAAAAWK',
+            'KWAAAAWK',
+            'KWAAAAWK',
+            'KWAAAAWK',
+            'KWWWWWWK',
+            'KKKKKKKK',
+            '.KK..KK.',
+        ],
+        pal: { K: 0x1B1B1B, C: 0xF3EEE6, S: SKIN, W: 0xffffff, A: 0x2346A8 },
+    },
+    // الخبّازة: غطاء راس، ولبس طويل ساتر لين الأرض
+    baker: {
+        rows: [
+            '..KKKK..',
+            '.KVVVVK.',
+            'KVSSSSVK',
+            'KVSSKSVK',
+            'KVSSSSVK',
+            'KVVSSVVK',
+            'KVVVVVVK',
+            'KDVVVVDK',
+            'KDDDDDDK',
+            'KDDDDDSK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KKKKKKKK',
+        ],
+        pal: { K: 0x1B1B1B, V: 0x2346A8, S: SKIN, D: 0xC0272D },
+    },
+    // رجال الحطب: رجلين — اللي يسار شايل حزمة حطب على كتفه
+    woodcutter: {
+        rows: [
+            '..KKKK.......KKKK..',
+            '.KCCCCK.....KCCCCK.',
+            '.KSSSSK.....KSSSSK.',
+            '.KSSKSK.....KSSKSK.',
+            '.KSSSSKKKK..KSSSSK.',
+            '..KSSKLLLK...KSSK..',
+            '.KTTTKLLEK..KBBBBK.',
+            'KTTTTKKKKK.KBBBBBBK',
+            'KTTTTSTK...KBBBBBBK',
+            'KTTTTTTK...KBBBBSBK',
+            'KTTTTTTK...KBBBBBBK',
+            'KTTTTTTK...KBBBBBBK',
+            'KTTTTTTK...KBBBBBBK',
+            'KTTTTTTK...KBBBBBBK',
+            'KTTTTTTK...KBBBBBBK',
+            'KKKKKKKK...KKKKKKKK',
+            '.KK..KK.....KK..KK.',
+        ],
+        pal: { K: 0x1B1B1B, C: 0xF3EEE6, S: SKIN, T: 0x1F7A45, B: 0xa07a48, L: 0x8e5e36, E: 0xC49A62 },
+    },
+    // الجدة: غطاء راس فاتح، لبس طويل، وعصا بيدها. أقصر شوي
+    grandma: {
+        rows: [
+            '..KKKK....',
+            '.KPPPPK...',
+            'KPSSSSPK..',
+            'KPSSKSPK..',
+            'KPSSSSPK..',
+            'KPPSSPPK..',
+            'KPPPPPPK..',
+            'KGPPPPGKK.',
+            'KGGGGGGSC.',     // اليد ماسكة العصا
+            'KGGGGGGKC.',
+            'KGGGGGGKC.',
+            'KGGGGGGKC.',
+            'KGGGGGGKC.',
+            'KGGGGGGKC.',
+            'KGGGGGGKC.',
+            'KKKKKKKKC.',
+        ],
+        pal: { K: 0x1B1B1B, P: 0xF3EEE6, S: SKIN, G: 0x1F7A45, C: 0x7a4e2d },
+    },
+};
+
+// يرسم رسمة بكسل في Texture عشان نستخدمها كصورة (Image) — gray: نسخة رمادية
+function makePersonTexture(scene, key, rows, pal, gray) {
+    const p = {};
+    for (const ch in pal) p[ch] = gray ? toGray(pal[ch]) : pal[ch];
+    const g = scene.make.graphics({ x: 0, y: 0, add: false });
+    drawSprite(g, rows, 0, 0, p);
+    g.generateTexture(key, rows[0].length * PX, rows.length * PX);
+    g.destroy();
+}
+
 // '#2f6fd0' ← 0x2f6fd0 (ألوان المرجع مكتوبة بهالشكل)
 function hexInt(hex) {
     return parseInt(hex.slice(1), 16);
@@ -219,11 +374,11 @@ class GameScene extends Phaser.Scene {
 
         // أهل القرية — قاع كل شخص يلمس الأرض (H-48)
         this.npcs = [];
-        this.addNpc('attar',      460,  40, 0x444444);
-        this.addNpc('butcher',    772,  44, 0x3a3a3a);
-        this.addNpc('baker',      980,  36, 0x505050);
-        this.addNpc('woodcutter', 2010, 42, 0x404040);
-        this.addNpc('grandma',    2200, 34, 0x555555);   // آخر القرية يمين، قدام بيتها
+        this.addNpc('attar',      460);
+        this.addNpc('butcher',    772);
+        this.addNpc('baker',      980);
+        this.addNpc('woodcutter', 2010);   // رجلين: بين كومة الحطب والنار
+        this.addNpc('grandma',    2200);   // آخر القرية يمين، قدام بيتها
 
         // لوحة اسم فوق كل محل — الاسم من dialogues.json
         for (const key of ['attar', 'butcher', 'baker', 'woodcutter']) {
@@ -239,7 +394,7 @@ class GameScene extends Phaser.Scene {
         // y = قاعدة الغرض (المكان اللي قاعد عليه)
         // كل الأرقام مضاعفات 3 عشان البكسل يبقى حاد
         this.addItem('cardamom', 'attar',      1398, gy - 36);  // على طاولة الكشك، جنب الجرار
-        this.addItem('knife',    'butcher',    1962, gy - 21);  // فوق كومة الحطب
+        this.addItem('knife',    'butcher',    1953, gy - 21);  // فوق كومة الحطب
         this.addItem('rope',     'woodcutter', 1590, gy);       // على الأرض بين البيوت
         this.addItem('ember',    'baker',      2097, gy);       // جنب نار رجال الحطب
 
@@ -247,9 +402,22 @@ class GameScene extends Phaser.Scene {
         this.pickTooltip = this.makeTooltip(this.dialogues.messages.pickHint);
 
         // البطل — يبدأ يسار القرية
-        this.player = this.add.rectangle(60, H - 92, 28, 44, 0x222222);
+        // player = مستطيل مخفي للفيزياء بحجم الرسمة (8×17 بكسل رسم)، والرسمة صورة تمشي معه
+        this.player = this.add.rectangle(60, H - 48 - 26, 8 * PX, 17 * PX).setVisible(false);
         this.physics.add.existing(this.player);
         this.player.body.setCollideWorldBounds(true);
+
+        // رسمات البطل الثلاث: وقوف ومشي ١ ومشي ٢ (ملوّن من البداية — مو من القرية)
+        const hero = PEOPLE.hero;
+        for (const [frame, feet] of Object.entries(hero.feet)) {
+            makePersonTexture(this, 'hero_' + frame, hero.body.concat([feet]), hero.pal, false);
+        }
+        this.heroImg    = this.add.image(0, 0, 'hero_stand').setOrigin(0.5, 1).setDepth(4);
+        this.heroFacing = 1;     // 1 = يمين، -1 = يسار
+        this.walkTime   = 0;     // يحسب الوقت عشان نبدّل رسمتين المشي
+
+        // بعد ما الفيزياء تحرّك المستطيل، الرسمة تلحقه (postupdate = آخر شي في كل فريم)
+        this.events.on('postupdate', () => this.syncHero());
         this.physics.add.collider(this.player, ground);
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
@@ -430,9 +598,10 @@ class GameScene extends Phaser.Scene {
             px(g, KH, x + 6, yTop + 1, 1, 2);                 // وجه الجذع المقطوع
         };
         const G = (this.scale.height - 48) / PX;              // 134
-        log(648, G - 4);
-        log(655, G - 4);
-        log(651, G - 7);
+        // (مزحوحة يسار شوي عشان رجال الحطب الاثنين يتسعون بين الكومة والنار)
+        log(645, G - 4);
+        log(652, G - 4);
+        log(648, G - 7);
     }
 
     // تنادى مع كل مكون ينجمع: المجموعة الجاية تتلوّن بهدوء خلال ثانية
@@ -458,6 +627,10 @@ class GameScene extends Phaser.Scene {
         }
         if (group === 0) this.drawNature();
         if (group === 1 || group === 3) this.drawVillage();
+        if (group === 1) {
+            // أهل القرية: النسخة الملوّنة تبان فوق الرمادية
+            for (const img of this.npcColorImages) img.setAlpha(this.groupMix[1]);
+        }
         if (group === 2) this.drawPlaces();
     }
 
@@ -905,14 +1078,27 @@ class GameScene extends Phaser.Scene {
         });
     }
 
-    // يضيف شخص في القرية: مستطيل مؤقت، قاعه على الأرض
-    addNpc(key, x, height, color) {
+    // يضيف شخص في القرية: رسمة بكسل قاعها على الأرض، بنسختين:
+    //   رمادية تحت، وملوّنة فوقها شفافيتها = درجة المجموعة الثانية (تبان شوي شوي)
+    // sprite = مستطيل مخفي بنفس حجم الرسمة — مرجع للمسافة ومكان التلميح والسهم
+    addNpc(key, x) {
         const groundTop = this.scale.height - 48;
-        const sprite = this.add.rectangle(x, groundTop - height / 2, 24, height, color)
-            .setStrokeStyle(2, COLORS.black);
-        // كل شخص له تلميح "كلام [E]" خاص فيه، يختفي بعد أول كلام معه هو
+        const { rows, pal } = PEOPLE[key];
+        const w = rows[0].length * PX, h = rows.length * PX;
+        makePersonTexture(this, 'npc_' + key + '_gray',  rows, pal, true);
+        makePersonTexture(this, 'npc_' + key + '_color', rows, pal, false);
+
+        const left = Math.round((x - w / 2) / PX) * PX;   // على شبكة البكسل
+        this.add.image(left, groundTop, 'npc_' + key + '_gray').setOrigin(0, 1).setDepth(1);
+        const colorImg = this.add.image(left, groundTop, 'npc_' + key + '_color')
+            .setOrigin(0, 1).setDepth(1).setAlpha(this.groupMix[1]);
+        this.npcColorImages = this.npcColorImages || [];
+        this.npcColorImages.push(colorImg);
+
+        const sprite = this.add.rectangle(left + w / 2, groundTop - h / 2, w, h).setVisible(false);
+        // كل شخص له تلميح "كلام [E]" خاص فيه، فوق راسه، يختفي بعد أول كلام معه هو
         const tooltip = this.makeTooltip('كلام  [E]')
-            .setPosition(x, groundTop - height - 6);
+            .setPosition(left + w / 2, groundTop - h - 6);
         this.npcs.push({ key, sprite, tooltip, talked: false });
     }
 
@@ -1092,6 +1278,29 @@ class GameScene extends Phaser.Scene {
     // يطلع القدر (لما ترجع للجدة بكل المكونات)
     showPot() {
         this.potGraphics.setVisible(true);
+    }
+
+    // رسمة البطل تلحق مستطيل الفيزياء، وتختار وقوف/مشي، وتلتفت حسب الاتجاه
+    syncHero() {
+        const body = this.player.body;
+        const vx   = body.velocity.x;
+        if (vx > 0) this.heroFacing = 1;
+        if (vx < 0) this.heroFacing = -1;
+
+        let frame = 'hero_stand';
+        if (!body.blocked.down) {
+            frame = 'hero_walk1';                                   // في الهوا: رجول مفتوحة
+        } else if (vx !== 0) {
+            this.walkTime += this.game.loop.delta;
+            frame = Math.floor(this.walkTime / 150) % 2 ? 'hero_walk2' : 'hero_walk1';
+        } else {
+            this.walkTime = 0;
+        }
+
+        this.heroImg
+            .setTexture(frame)
+            .setFlipX(this.heroFacing < 0)
+            .setPosition(this.player.x, this.player.y + this.player.height / 2);
     }
 
     update() {
