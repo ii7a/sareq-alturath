@@ -26,6 +26,39 @@ function lightNaqsh(i) {
     return mixColor(COLORS.plaster, NAQSH[i % 4], 0.45);
 }
 
+// ===== البكسل =====
+// كل بكسل رسم = PX بكسل على الشاشة. كل الرسم بالبكسل يمر من px()
+const PX = 3;
+
+// يرسم مستطيل بوحدة بكسل رسم: px(g, لون, x, y, عرض, ارتفاع)
+function px(g, color, x, y, w, h) {
+    g.fillStyle(color);
+    g.fillRect(x * PX, y * PX, w * PX, h * PX);
+}
+
+// مثلث بكسل بخط أسود: x = طرفه اليسار، base = صف القاعدة. عرض 7، ارتفاع 4
+//   ...#...
+//   ..#c#..
+//   .#ccc#.
+//   #ccccc#
+function pixelTriangle(g, x, base, color) {
+    for (let r = 0; r < 4; r++) {          // r = 0 القاعدة، 3 الرأس
+        const half = 3 - r;
+        const y    = base - r;
+        px(g, COLORS.black, x + 3 - half, y, half * 2 + 1, 1);
+        if (half >= 1) px(g, color, x + 4 - half, y, half * 2 - 1, 1);
+    }
+}
+
+// معيّن ◆ بكسل بخط أسود: (cx, cy) = نصه. عرض 7، ارتفاع 7
+function pixelDiamond(g, cx, cy, color) {
+    for (let dy = -3; dy <= 3; dy++) {
+        const half = 3 - Math.abs(dy);
+        px(g, COLORS.black, cx - half, cy + dy, half * 2 + 1, 1);
+        if (half >= 1) px(g, color, cx - half + 1, cy + dy, half * 2 - 1, 1);
+    }
+}
+
 // يخلط لونين: t = 0 ← الأول، t = 1 ← الثاني
 function mixColor(from, to, t) {
     const a = Phaser.Display.Color.IntegerToColor(from);
@@ -175,6 +208,11 @@ class GameScene extends Phaser.Scene {
         this.cursors = this.input.keyboard.createCursorKeys();
         this.eKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
         this.cKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
+
+        // === زر تجربة مؤقت: N يظهر/يخفي النقوش (بعدين تطلع مع موجة الألوان) ===
+        this.input.keyboard.on('keydown-N', () => {
+            this.patternGfx.setVisible(!this.patternGfx.visible);
+        });
     }
 
     // نص تلميح صغير فوق الأشياء (كلام [E] / خذ [E])
@@ -291,6 +329,7 @@ class GameScene extends Phaser.Scene {
             obj.setFillStyle(mixColor(from, to, this.groupMix[group]));
         }
         this.drawPlaces();
+        this.drawVillage();
     }
 
     // يضيف غرض في القرية — key: اسمه، owner: الشخص اللي يطلبه
@@ -351,42 +390,109 @@ class GameScene extends Phaser.Scene {
         this.pickTooltip.setVisible(false);
     }
 
+    // ===================== البيوت (بكسل) =====================
+    // كل الأرقام هنا بوحدة "بكسل رسم" (PX = 3 بكسل شاشة)
+    // قاع البيوت = سطح الأرض = 402 بكسل شاشة = 134 بكسل رسم
     buildVillage(H) {
-        // [مركز x, العرض, الارتفاع] — آخر بيت (يمين) بيت الجدة
-        const buildings = [
-            [80,   90,  130],
-            [220,  100, 160],
-            [390,  85,  140],
-            [545,  95,  120],
-            [680,  80,  150],
-            [880,  110, 140],
-            [1070, 90,  170],
-            [1260, 100, 130],
-            [1470, 120, 150],
-            [1690, 90,  140],
-            [1900, 100, 160],
-            [2270, 130, 150],
+        // [مركز x, العرض, الارتفاع] بوحدة بكسل رسم — آخر بيت (يمين) بيت الجدة
+        this.houses = [
+            [27,  30, 44],
+            [73,  34, 54],
+            [130, 28, 46],
+            [182, 32, 40],
+            [227, 26, 50],
+            [293, 36, 46],
+            [357, 30, 56],
+            [420, 34, 44],
+            [490, 40, 50],
+            [563, 30, 46],
+            [633, 34, 54],
+            [757, 44, 50],
         ];
-        const groundTop = H - 48;
-        // ألوان الأبواب تتناوب بين ألوان النقش (تبان مع رجوع الألوان)
-        const doorColors = [COLORS.blue, COLORS.green, COLORS.red, COLORS.yellow];
-        buildings.forEach(([cx, bw, bh], i) => {
-            const cy = groundTop - bh / 2;
-            // الجدار: أبيض الجص بخط أسود — بدون نقش (العالم رمادي)
-            this.add.rectangle(cx, cy, bw, bh, COLORS.plaster)
-                .setStrokeStyle(2, COLORS.black);
-            // حافة السطح ← لون نقش خفيف (مجموعة ٣)
-            const roof = this.add.rectangle(cx, groundTop - bh - 3, bw + 8, 6, COLORS.plaster)
-                .setStrokeStyle(2, COLORS.black);
-            this.tintables.push({ obj: roof, from: COLORS.plaster, to: lightNaqsh(i + 1), group: 3 });
-            // شباك ← خشب (مجموعة ١)
-            const win = this.add.rectangle(cx, cy - bh / 4, 20, 20, COLORS.gray)
-                .setStrokeStyle(2, COLORS.black);
-            this.tintables.push({ obj: win, from: COLORS.gray, to: COLORS.palm, group: 1 });
-            // باب ← لون نقش (مجموعة ١)
-            const door = this.add.rectangle(cx, groundTop - 18, 22, 36, 0x6b6b6b)
-                .setStrokeStyle(2, COLORS.black);
-            this.tintables.push({ obj: door, from: 0x6b6b6b, to: doorColors[i % 4], group: 1 });
+        this.villageGfx = this.add.graphics();
+        this.patternGfx = this.add.graphics().setVisible(false);   // النقوش: مخفية لين نهاية الطبخ
+        this.drawVillage();
+        this.drawPatterns();
+    }
+
+    // يرسم البيوت بدرجة لون المجموعات الحالية (يتعاد رسمه مع رجوع الألوان)
+    drawVillage() {
+        const g   = this.villageGfx;
+        const y0  = (this.scale.height - 48) / PX;   // 134
+        const m1  = this.groupMix[1];                // الأبواب والشبابيك
+        const m3  = this.groupMix[3];                // حواف البيوت (الشرفات)
+        const doorColors = [COLORS.blue, COLORS.red, COLORS.green, COLORS.blue];
+        g.clear();
+
+        this.houses.forEach(([cx, w, h], i) => {
+            const x0  = cx - w / 2;
+            const top = y0 - h;
+            const roof = mixColor(COLORS.plaster, lightNaqsh(i + 1), m3);
+
+            // الجدار: جص أبيض بخط أسود
+            px(g, COLORS.black,   x0 - 1, top - 1, w + 2, h + 1);
+            px(g, COLORS.plaster, x0,     top,     w,     h);
+
+            // حافة السطح
+            px(g, COLORS.black, x0 - 3, top - 4, w + 6, 4);
+            px(g, roof,         x0 - 2, top - 3, w + 4, 2);
+
+            // الشرفات: مربعات صغيرة فوق الحافة
+            for (let sx = x0 - 2; sx + 4 <= x0 + w + 2; sx += 5) {
+                px(g, COLORS.black, sx,     top - 7, 4, 4);
+                px(g, roof,         sx + 1, top - 6, 2, 2);
+            }
+
+            // خط أسود تحت مكان النقوش
+            px(g, COLORS.black, x0, top + 7, w, 1);
+
+            // الشبابيك (خوص): اثنين لو البيت عريض، واحد لو ضيق
+            const winY = top + 12;
+            const winXs = w >= 30 ? [x0 + 4, x0 + w - 11] : [cx - 3.5];
+            for (const wx of winXs) {
+                const x = Math.round(wx);
+                px(g, COLORS.black, x,     winY,     7, 6);
+                px(g, mixColor(0x8a8a8a, COLORS.palm, m1), x + 1, winY + 1, 5, 4);
+                px(g, COLORS.black, x + 1, winY + 3, 5, 1);   // الخشبة اللي بالنص
+            }
+
+            // الباب: إطار (رمادي ← أصفر) ثم الباب نفسه بدفتين
+            const dx = Math.round(cx);
+            px(g, COLORS.black, dx - 7, y0 - 18, 14, 18);
+            px(g, mixColor(0x7a7a7a, COLORS.yellow, m1), dx - 6, y0 - 17, 12, 17);
+            px(g, COLORS.black, dx - 5, y0 - 16, 10, 16);
+            px(g, mixColor(0x5a5a5a, doorColors[i % 4], m1), dx - 4, y0 - 15, 8, 15);
+            px(g, COLORS.black, dx,     y0 - 15, 1, 15);   // الفاصل بين الدفتين
+        });
+    }
+
+    // النقوش: مثلثات ملونة فوق الخط الأسود، ومعيّنات جنب الباب
+    // تنرسم مرة وحدة ملونة، وتنخفى/تنظهر كلها مع بعض
+    drawPatterns() {
+        const g  = this.patternGfx;
+        const y0 = (this.scale.height - 48) / PX;
+        g.clear();
+        let c = 0;   // عدّاد الألوان عشان تتناوب
+
+        this.houses.forEach(([cx, w, h]) => {
+            const x0  = cx - w / 2;
+            const top = y0 - h;
+
+            // صف مثلثات ورا بعض على طول الشريط، قاعدتها على الخط الأسود (top + 7)
+            // كل مثلث: عرض 7 وارتفاع 4، بخط أسود. المسافة 6 = تتشارك الزوايا بدون فراغ
+            c = 0;   // كل بيت يبدأ بالأحمر: أحمر، أزرق، أصفر، أخضر
+            const n  = Math.floor((w - 3) / 6);
+            const sx = x0 + Math.floor((w - (6 * n + 1)) / 2);
+            for (let k = 0; k < n; k++) {
+                pixelTriangle(g, sx + k * 6, top + 6, NAQSH[c++ % 4]);
+            }
+
+            // معيّنات ◆: اثنين يمين الباب واثنين يساره (لو فيه مكان)
+            const dx = Math.round(cx);
+            for (const ex of [dx - 18, dx - 11, dx + 11, dx + 18]) {
+                if (ex - 3 < x0 + 1 || ex + 3 > x0 + w - 2) continue;   // لا يطلع برا الجدار
+                pixelDiamond(g, ex, y0 - 10, NAQSH[c++ % 4]);
+            }
         });
     }
 
@@ -800,6 +906,7 @@ const config = {
     width: 800,
     height: 450,
     parent: 'game-container',
+    roundPixels: true,   // الكاميرا ما توقف بين بكسلين — البكسل يبقى حاد
     physics: {
         default: 'arcade',
         arcade: { gravity: { y: 700 }, debug: false },
