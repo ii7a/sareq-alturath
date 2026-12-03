@@ -78,6 +78,14 @@ class GameScene extends Phaser.Scene {
         this.addNpc('woodcutter', 2010, 42, 0x404040);
         this.addNpc('grandma',    2200, 34, 0x555555);   // آخر القرية يمين، قدام بيتها
 
+        // لوحة اسم فوق كل محل — الاسم من dialogues.json
+        for (const key of ['attar', 'butcher', 'baker', 'woodcutter']) {
+            const npc = this.npcs.find(n => n.key === key);
+            // رجال الحطب: العمود بين كومة الحطب (تخلص 1991) والنار (تبدأ 2044)
+            const poleX = key === 'woodcutter' ? 2032 : null;
+            this.addShopSign(this.dialogues[key].name, npc.sprite.x, poleX);
+        }
+
         // الأغراض — ما تنشال إلا بعد ما صاحبها يطلبها
         const gy = H - 48;
         this.items = [];
@@ -143,6 +151,39 @@ class GameScene extends Phaser.Scene {
             backgroundColor: 'rgba(0,0,0,0.65)',
             padding: { x: 8, y: 6 },
         }).setOrigin(0.5, 1).setDepth(5).setVisible(false);
+    }
+
+    // لوحة محل: خشبة على عمود، فوق راس الشخص (فوق مكان تلميح "كلام [E]")
+    // poleX (اختياري): مكان العمود بالضبط — اللوحة تنزاح معه
+    addShopSign(name, x, poleX) {
+        const gy     = this.scale.height - 48;
+        const boardY = gy - 112;   // نص اللوحة
+
+        const label = this.add.text(x, boardY, name, {
+            fontFamily: 'Tajawal',
+            fontSize: '15px',
+            color: '#1b1b1b',
+            rtl: true,
+            padding: { x: 4, y: 6 },
+        }).setOrigin(0.5, 0.5).setDepth(2);
+
+        const boardW = label.width + 16;
+        const boardH = 28;
+
+        // العمود قريب من طرف اللوحة اليمين — ولو انعطى poleX، اللوحة تنزاح عشانه
+        if (poleX != null) {
+            x = poleX - boardW / 2 + 6;
+            label.setX(x);
+        } else {
+            poleX = x + boardW / 2 - 6;
+        }
+
+        // العمود: من اللوحة للأرض، جنب الشخص ووراه (depth -1 = ورا كل شي)
+        this.add.rectangle(poleX, (boardY + gy) / 2, 4, gy - boardY, 0x5a5a5a)
+            .setStrokeStyle(1, COLORS.black).setDepth(-1);
+        // اللوحة: أبيض الجص بخط أسود
+        this.add.rectangle(x, boardY, boardW, boardH, COLORS.plaster)
+            .setStrokeStyle(2, COLORS.black).setDepth(1);
     }
 
     // السوق (بسطة العطار) ومكان رجال الحطب
