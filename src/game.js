@@ -27,7 +27,6 @@ class GameScene extends Phaser.Scene {
         this.dialogueOpen = false;
         this.dialogueLine = 0;
         this.dialogueNpc  = null;
-        this.tooltipSeen  = false;
 
         // العالم أعرض من الشاشة — الكاميرا تمشي مع البطل
         const WORLD_W = 2400;
@@ -58,21 +57,37 @@ class GameScene extends Phaser.Scene {
 
         // حالة المهمة
         this.questStarted = false;   // صارت true بعد ما تخلص الجدة كلامها الأول
+        this.inventory    = {};      // الأغراض اللي مع البطل: { knife: true, ... }
+
+        // كل شخص: وش يطلب، ووش يعطي
+        this.quests = {
+            attar:      { item: 'cardamom', ingredient: 'spices',  asked: false, done: false },
+            butcher:    { item: 'knife',    ingredient: 'meat',    asked: false, done: false },
+            woodcutter: { item: 'rope',     ingredient: 'wood',    asked: false, done: false },
+            khameer:    { item: 'ember',    ingredient: 'khameer', asked: false, done: false },
+        };
+
+        // أماكن القرية: السوق وحطب رجال الحطب ونارهم
+        this.buildPlaces(H);
 
         // أهل القرية — قاع كل شخص يلمس الأرض (H-48)
         this.npcs = [];
-        this.addNpc('attar',   460,  40, 0x444444);
-        this.addNpc('grandma', 2200, 34, 0x555555);   // آخر القرية يمين، قدام بيتها
+        this.addNpc('attar',      460,  40, 0x444444);
+        this.addNpc('butcher',    772,  44, 0x3a3a3a);
+        this.addNpc('khameer',    980,  36, 0x505050);
+        this.addNpc('woodcutter', 2010, 42, 0x404040);
+        this.addNpc('grandma',    2200, 34, 0x555555);   // آخر القرية يمين، قدام بيتها
 
-        // تلميح "كلام [E]" — واحد مشترك، يظهر أول مرة فقط
-        this.talkTooltip = this.add.text(0, 0, 'كلام  [E]', {
-            fontFamily: 'Tajawal',
-            fontSize: '15px',
-            color: '#ffffff',
-            rtl: true,
-            backgroundColor: 'rgba(0,0,0,0.65)',
-            padding: { x: 8, y: 6 },
-        }).setOrigin(0.5, 1).setDepth(5).setVisible(false);
+        // الأغراض — ما تنشال إلا بعد ما صاحبها يطلبها
+        const gy = H - 48;
+        this.items = [];
+        this.addItem('cardamom', 'attar',      1372, gy - 36);  // على بسطة السوق
+        this.addItem('knife',    'butcher',    1962, gy - 26);  // على كومة الحطب
+        this.addItem('rope',     'woodcutter', 1590, gy - 6);   // على الأرض بين البيوت
+        this.addItem('ember',    'khameer',    2085, gy - 6);   // جنب نار رجال الحطب
+
+        // تلميح "خذ [E]" — واحد مشترك، يطلع فوق الغرض اللي جنبك
+        this.pickTooltip = this.makeTooltip(this.dialogues.messages.pickHint);
 
         // البطل — يبدأ يسار القرية
         this.player = this.add.rectangle(60, H - 92, 28, 44, 0x222222);
@@ -116,14 +131,95 @@ class GameScene extends Phaser.Scene {
         this.cursors = this.input.keyboard.createCursorKeys();
         this.eKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
         this.cKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
+    }
 
-        // === اختبار مؤقت للخطوة ٤: الأرقام ١-٤ تعلّم الخانات — ينشال في الخطوة ٥ ===
-        const testKeys = { ONE: 'meat', TWO: 'spices', THREE: 'wood', FOUR: 'khameer' };
-        for (const [code, ing] of Object.entries(testKeys)) {
-            this.input.keyboard.on('keydown-' + code, () => {
-                if (this.questStarted) this.collectIngredient(ing);
-            });
+    // نص تلميح صغير فوق الأشياء (كلام [E] / خذ [E])
+    makeTooltip(text) {
+        return this.add.text(0, 0, text, {
+            fontFamily: 'Tajawal',
+            fontSize: '15px',
+            color: '#ffffff',
+            rtl: true,
+            backgroundColor: 'rgba(0,0,0,0.65)',
+            padding: { x: 8, y: 6 },
+        }).setOrigin(0.5, 1).setDepth(5).setVisible(false);
+    }
+
+    // السوق (بسطة العطار) ومكان رجال الحطب
+    buildPlaces(H) {
+        const gy = H - 48;
+        const g  = this.add.graphics();
+        g.lineStyle(2, COLORS.black);
+
+        // بسطة السوق: طاولة وعمودين ومظلة
+        g.fillStyle(0x7a7a7a);
+        g.fillRect(1325, gy - 30, 80, 30);  g.strokeRect(1325, gy - 30, 80, 30);   // الطاولة
+        g.fillStyle(0x5a5a5a);
+        g.fillRect(1327, gy - 80, 5, 50);   g.strokeRect(1327, gy - 80, 5, 50);    // عمود يسار
+        g.fillRect(1398, gy - 80, 5, 50);   g.strokeRect(1398, gy - 80, 5, 50);    // عمود يمين
+        g.fillStyle(0xb0b0b0);
+        g.fillTriangle(1315, gy - 78, 1365, gy - 100, 1415, gy - 78);               // المظلة
+        g.strokeTriangle(1315, gy - 78, 1365, gy - 100, 1415, gy - 78);
+
+        // كومة حطب رجال الحطب
+        g.fillStyle(0x6e6e6e);
+        for (let i = 0; i < 3; i++) {
+            g.fillRect(1945, gy - 8 - i * 7, 46 - i * 8, 7);
+            g.strokeRect(1945, gy - 8 - i * 7, 46 - i * 8, 7);
         }
+
+        // نار رجال الحطب: حجار وشعلة رمادية (العالم رمادي)
+        g.fillStyle(0x666666);
+        g.fillEllipse(2050, gy - 4, 12, 8);
+        g.fillEllipse(2070, gy - 4, 12, 8);
+        g.fillStyle(0x888888);
+        g.fillTriangle(2048, gy - 4, 2060, gy - 30, 2072, gy - 4);
+        g.strokeTriangle(2048, gy - 4, 2060, gy - 30, 2072, gy - 4);
+    }
+
+    // يضيف غرض في القرية — key: اسمه، owner: الشخص اللي يطلبه
+    addItem(key, owner, x, y) {
+        const g = this.add.graphics({ x, y }).setDepth(3);
+        g.lineStyle(2, COLORS.black);
+
+        if (key === 'cardamom') {          // كيس هيل
+            g.fillStyle(0xb0b0b0);
+            g.fillRect(-7, -6, 14, 12);  g.strokeRect(-7, -6, 14, 12);
+            g.strokeLineShape(new Phaser.Geom.Line(-4, -9, 4, -9));          // الربطة
+        } else if (key === 'knife') {      // سكين
+            g.fillStyle(0xd0d0d0);
+            g.fillTriangle(-10, -2, 6, -2, 6, 3);  g.strokeTriangle(-10, -2, 6, -2, 6, 3);
+            g.fillStyle(COLORS.black);
+            g.fillRect(6, -2, 8, 5);
+        } else if (key === 'rope') {       // حبل ملفوف
+            g.lineStyle(3, 0x707070);
+            g.strokeCircle(0, -4, 8);
+            g.lineStyle(2, COLORS.black);
+            g.strokeCircle(0, -4, 4);
+        } else if (key === 'ember') {      // جمرة
+            g.fillStyle(0x8a8a8a);
+            g.fillCircle(0, -3, 5);  g.strokeCircle(0, -3, 5);
+        }
+
+        this.items.push({ key, owner, x, y, gfx: g, taken: false });
+    }
+
+    // أقرب غرض تقدر تشيله الحين، أو null
+    nearestPickableItem() {
+        for (const it of this.items) {
+            if (it.taken) continue;
+            if (!this.quests[it.owner].asked) continue;
+            const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, it.x, it.y);
+            if (d < 40) return it;
+        }
+        return null;
+    }
+
+    pickUp(item) {
+        item.taken = true;
+        item.gfx.setVisible(false);
+        this.inventory[item.key] = true;
+        this.pickTooltip.setVisible(false);
     }
 
     buildVillage(H) {
@@ -196,28 +292,32 @@ class GameScene extends Phaser.Scene {
         }).setOrigin(1, 1).setDepth(21).setScrollFactor(0).setVisible(false);
     }
 
-    // قائمة المكونات فوق يمين — ٤ خانات، مخفية لين تخلص الجدة كلامها
+    // قائمة المكونات فوق يمين — ٤ خانات (صفين × خانتين)، مخفية لين تخلص الجدة كلامها
+    // صفين بدل صف واحد: الخانات تكبر بدون ما توصل لعنوان "القرية الرمادية" في النص
     createIngredientList(W) {
         const names  = this.dialogues.ingredients;
-        const order  = ['meat', 'spices', 'wood', 'khameer'];   // من اليمين لليسار
-        const slotW  = 72;
-        const slotH  = 34;
+        const order  = ['meat', 'spices', 'wood', 'khameer'];   // يمين←يسار، فوق←تحت
+        const slotW  = 100;
+        const slotH  = 30;
         const gap    = 6;
-        const top    = 12;
+        const top    = 10;
 
         this.collected = {};      // المكونات اللي انجمعت: { meat: true, ... }
         this.slots     = {};
         this.ingredientUi = this.add.container(0, 0).setScrollFactor(0).setDepth(10).setVisible(false);
 
         order.forEach((key, i) => {
-            const cx = W - 12 - slotW / 2 - i * (slotW + gap);
-            const cy = top + slotH / 2;
+            const col = i % 2;               // ٠ = يمين، ١ = يسار
+            const row = Math.floor(i / 2);   // ٠ = فوق، ١ = تحت
+            const cx = W - 12 - slotW / 2 - col * (slotW + gap);
+            const cy = top + slotH / 2 + row * (slotH + gap);
 
             const box = this.add.rectangle(cx, cy, slotW, slotH, COLORS.gray)
                 .setStrokeStyle(2, COLORS.black);
-            const label = this.add.text(cx + 6, cy, names[key], {
+            // النص مزحوح يمين شوي عشان علامة الصح يسار الخانة
+            const label = this.add.text(cx + 8, cy, names[key], {
                 fontFamily: 'Tajawal',
-                fontSize: '13px',
+                fontSize: '14px',
                 color: '#1b1b1b',
                 rtl: true,
                 padding: { x: 4, y: 6 },
@@ -242,7 +342,7 @@ class GameScene extends Phaser.Scene {
         this.ingredientUi.setVisible(true);
     }
 
-    // يعلّم خانة المكون — تنادى لما الشخص يعطيك مكونه (الخطوة ٥)
+    // يعلّم خانة المكون — تنادى لما الشخص يعطيك مكونه
     collectIngredient(key) {
         if (this.collected[key]) return;
         this.collected[key] = true;
@@ -256,7 +356,10 @@ class GameScene extends Phaser.Scene {
         const groundTop = this.scale.height - 48;
         const sprite = this.add.rectangle(x, groundTop - height / 2, 24, height, color)
             .setStrokeStyle(2, COLORS.black);
-        this.npcs.push({ key, sprite });
+        // كل شخص له تلميح "كلام [E]" خاص فيه، يختفي بعد أول كلام معه هو
+        const tooltip = this.makeTooltip('كلام  [E]')
+            .setPosition(x, groundTop - height - 6);
+        this.npcs.push({ key, sprite, tooltip, talked: false });
     }
 
     // أقرب شخص للبطل في مدى الكلام، أو null
@@ -285,8 +388,25 @@ class GameScene extends Phaser.Scene {
             }
             return;
         }
-        // باقي الناس: كلام التذمر (الطلبات تجي في الخطوة ٥)
-        this.openDialogue(npcKey, 'idle');
+        // باقي الناس: نفس الطريقة للأربعة
+        const q = this.quests[npcKey];
+        if (!this.questStarted) {
+            this.openDialogue(npcKey, 'idle');            // قبل الجدة: تذمر
+        } else if (q.done) {
+            this.openDialogue(npcKey, 'done');            // خلّصنا معه
+        } else if (!q.asked) {
+            this.openDialogue(npcKey, 'request', () => {  // يطلب الغرض
+                q.asked = true;
+            });
+        } else if (this.inventory[q.item]) {
+            this.openDialogue(npcKey, 'thanks', () => {   // جبت الغرض: يعطيك المكون
+                delete this.inventory[q.item];
+                q.done = true;
+                this.collectIngredient(q.ingredient);
+            });
+        } else {
+            this.openDialogue(npcKey, 'waiting');         // لسا ما جبته
+        }
     }
 
     // npcKey: مين يتكلم (attar, grandma...)
@@ -299,10 +419,13 @@ class GameScene extends Phaser.Scene {
         this.dialogueOpen  = true;
         this.dialogueNpc   = npcKey;
         this.dialogueLine  = 0;
-        this.tooltipSeen   = true;
 
-        // إخفاء التلميح فور فتح الحوار
-        this.talkTooltip.setVisible(false);
+        // هذا الشخص انكلّم — تلميحه ما يرجع
+        const who = this.npcs.find(n => n.key === npcKey);
+        if (who) {
+            who.talked = true;
+            who.tooltip.setVisible(false);
+        }
 
         this.dlgName.setText(npc.name);
         this.dlgText.setText(this.dialogueLines[0]);
@@ -438,17 +561,24 @@ class GameScene extends Phaser.Scene {
         }
 
         const near = this.nearestNpc();
+        const item = this.nearestPickableItem();
 
-        // التلميح فوق راس أقرب شخص — قبل أول كلام بس
-        if (near && !this.tooltipSeen) {
-            const s = near.sprite;
-            this.talkTooltip.setPosition(s.x, s.y - s.height / 2 - 6).setVisible(true);
-        } else {
-            this.talkTooltip.setVisible(false);
+        // "كلام [E]" فوق أي شخص قريب ما انكلّم للحين
+        for (const npc of this.npcs) {
+            npc.tooltip.setVisible(npc === near && !npc.talked && !item);
         }
 
-        if (Phaser.Input.Keyboard.JustDown(this.eKey) && near) {
-            this.talkTo(near.key);
+        // "خذ [E]" فوق الغرض لو صاحبه طلبه
+        if (item) {
+            this.pickTooltip.setPosition(item.x, item.y - 14).setVisible(true);
+        } else {
+            this.pickTooltip.setVisible(false);
+        }
+
+        // E: الغرض أول (لو فيه)، بعدين الكلام
+        if (Phaser.Input.Keyboard.JustDown(this.eKey)) {
+            if (item)      this.pickUp(item);
+            else if (near) this.talkTo(near.key);
         }
     }
 }
