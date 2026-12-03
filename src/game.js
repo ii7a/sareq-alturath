@@ -471,7 +471,7 @@ class GameScene extends Phaser.Scene {
             this.slots[key] = { box, label, check };
         });
 
-        // أسماء البهارات: سطر تحت القائمة، يطلع لما تاخذ البهارات من العطار
+        // أسماء البهارات: سطر تحت القائمة، يطلع مع القائمة من أول ما تطلع
         const bottom = top + 2 * slotH + gap;
         this.spiceNamesText = this.add.text(W - 12, bottom + 6,
             this.dialogues.spiceNames.join('، '), {
@@ -481,7 +481,7 @@ class GameScene extends Phaser.Scene {
             rtl: true,
             backgroundColor: '#F3EEE6',
             padding: { x: 6, y: 6 },
-        }).setOrigin(1, 0).setVisible(false);
+        }).setOrigin(1, 0);   // يبان ويختفي مع القائمة نفسها (ingredientUi)
         this.ingredientUi.add(this.spiceNamesText);
     }
 
@@ -496,7 +496,6 @@ class GameScene extends Phaser.Scene {
         const slot = this.slots[key];
         slot.box.setFillStyle(COLORS.plaster);
         slot.check.setVisible(true);
-        if (key === 'spices') this.spiceNamesText.setVisible(true);
 
         // العالم ياخذ درجة لون أكثر
         this.raiseColorLevel();
