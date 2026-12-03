@@ -134,6 +134,7 @@ class GameScene extends Phaser.Scene {
         }).setOrigin(1, 1).setScrollFactor(0);
 
         this.createIngredientList(W);
+        this.createReturnHint(W);
         this.createDialogueBox(W, H);
 
         this.cursors = this.input.keyboard.createCursorKeys();
@@ -390,6 +391,47 @@ class GameScene extends Phaser.Scene {
         const slot = this.slots[key];
         slot.box.setFillStyle(COLORS.plaster);
         slot.check.setVisible(true);
+
+        // جمعنا الأربعة؟ ← "ارجع للجدة" + السهم
+        if (Object.keys(this.collected).length === 4) {
+            this.allCollected = true;
+            this.returnMsg.setVisible(true);
+            this.grandmaArrow.setVisible(true);
+        }
+    }
+
+    // رسالة "ارجع للجدة" (ثابتة على الشاشة) + سهم ينط فوق راس الجدة
+    createReturnHint(W) {
+        this.allCollected = false;
+        this.returned     = false;   // صارت true بعد ما ترجع للجدة وتكلمها
+
+        this.returnMsg = this.add.text(W / 2, 52, this.dialogues.messages.backToGrandma, {
+            fontFamily: 'Tajawal',
+            fontSize: '20px',
+            color: '#1b1b1b',
+            rtl: true,
+            backgroundColor: '#F3EEE6',
+            padding: { x: 12, y: 6 },
+        }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(10).setVisible(false);
+
+        // السهم: مثلث أسود يأشر لتحت، فوق راس الجدة
+        const grandma = this.npcs.find(n => n.key === 'grandma').sprite;
+        const tipY    = grandma.y - grandma.height / 2 - 10;   // رأس السهم فوق راسها
+        this.grandmaArrow = this.add.triangle(
+            grandma.x, tipY - 12,
+            0, 0,  24, 0,  12, 20,
+            COLORS.black
+        ).setStrokeStyle(2, COLORS.plaster).setDepth(6).setVisible(false);
+
+        // ينط فوق وتحت عشان يلفت النظر
+        this.tweens.add({
+            targets: this.grandmaArrow,
+            y: tipY - 24,
+            duration: 450,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.easeInOut',
+        });
     }
 
     // يضيف شخص في القرية: مستطيل مؤقت، قاعه على الأرض
@@ -423,6 +465,14 @@ class GameScene extends Phaser.Scene {
                 this.openDialogue('grandma', 'intro', () => {
                     this.questStarted = true;
                     this.showIngredientList();
+                });
+            } else if (this.allCollected) {
+                // جبت الأربعة: كلام جديد، وتختفي الرسالة والسهم
+                this.openDialogue('grandma', 'return', () => {
+                    this.returned = true;
+                    this.returnMsg.setVisible(false);
+                    this.grandmaArrow.setVisible(false);
+                    // بكرة: هنا تبدأ لعبة الحش
                 });
             } else {
                 this.openDialogue('grandma', 'waiting');
