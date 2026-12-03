@@ -11,7 +11,6 @@ const COLORS = {
 };
 
 // ألوان مشتقة للعالم (مو ألوان نقش — النقش يرجع بس بعد الطبخ)
-const SKY   = 0xB4C3E6;   // أزرق النقش مخلوط بأبيض الجص
 const EARTH = 0xA8834F;   // خوص أغمق
 
 // كل مكون ينجمع = مجموعة جديدة تاخذ لونها الكامل (النقش والموجة لنهاية الطبخ):
@@ -59,6 +58,30 @@ function pixelDiamond(g, cx, cy, color) {
     }
 }
 
+// '#2f6fd0' ← 0x2f6fd0 (ألوان المرجع مكتوبة بهالشكل)
+function hexInt(hex) {
+    return parseInt(hex.slice(1), 16);
+}
+
+// يحوّل اللون لرمادي بنفس معادلة convert('L') في المرجع (PIL)
+function toGray(c) {
+    const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    const L = (r * 19595 + g * 38470 + b * 7471 + 0x8000) >> 16;
+    return (L << 16) | (L << 8) | L;
+}
+
+// أرقام عشوائية ثابتة (نفس النتيجة كل مرة) — زي random.Random(4) في المرجع
+function seededRandom(seed) {
+    let a = seed >>> 0;
+    return function () {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
 // يخلط لونين: t = 0 ← الأول، t = 1 ← الثاني
 function mixColor(from, to, t) {
     const a = Phaser.Display.Color.IntegerToColor(from);
@@ -97,11 +120,13 @@ class GameScene extends Phaser.Scene {
         this.groupMix  = [0, 0, 0, 0];
         this.tintables = [];
 
-        // الأرض: رمادي غامق مع خط أسود فوقها ← تصير تراب (مجموعة ٠)
-        const ground = this.add.rectangle(WORLD_W / 2, H - 24, WORLD_W, 48, 0x6b6b6b);
-        this.tintables.push({ obj: ground, from: 0x6b6b6b, to: EARTH, group: 0 });
+        // الطبيعة بالبكسل: سما، شمس، سحب، جبال فيفا، أرض خضرا، تراب، نخل (مجموعة ٠)
+        this.createNature(W, H);
+
+        // الأرض للفيزياء بس (مخفية) — شكلها ينرسم في createNature
+        const ground = this.add.rectangle(WORLD_W / 2, H - 24, WORLD_W, 48, 0x000000)
+            .setVisible(false);
         this.physics.add.existing(ground, true);
-        this.add.rectangle(WORLD_W / 2, H - 48, WORLD_W, 3, COLORS.black);
 
         this.buildVillage(H);
 
@@ -183,7 +208,8 @@ class GameScene extends Phaser.Scene {
             fontSize: '22px',
             color: '#1a1a1a',
             rtl: true,
-            padding: { x: 4, y: 6 },
+            backgroundColor: 'rgba(243,238,230,0.8)',   // خلفية فاتحة: السما فوق غامقة
+            padding: { x: 8, y: 6 },
         }).setOrigin(0.5, 0).setScrollFactor(0);
 
         // تلميح الأزرار — 22px
@@ -313,7 +339,7 @@ class GameScene extends Phaser.Scene {
             ease: 'Sine.easeInOut',
             onUpdate: () => {
                 this.groupMix[group] = anim.t;
-                this.applyColorMix();
+                this.applyColorMix(group);
             },
         });
 
@@ -322,14 +348,14 @@ class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: this.flash, alpha: 0, duration: 1000, ease: 'Quad.easeOut' });
     }
 
-    // يطبّق درجة كل مجموعة على أشياءها
-    applyColorMix() {
-        this.cameras.main.setBackgroundColor(mixColor(COLORS.gray, SKY, this.groupMix[0]));
-        for (const { obj, from, to, group } of this.tintables) {
-            obj.setFillStyle(mixColor(from, to, this.groupMix[group]));
+    // يطبّق درجة المجموعة على أشياءها — يعيد رسم اللي يخصها بس (أخف على الجهاز)
+    applyColorMix(group) {
+        for (const t of this.tintables) {
+            if (t.group === group) t.obj.setFillStyle(mixColor(t.from, t.to, this.groupMix[group]));
         }
-        this.drawPlaces();
-        this.drawVillage();
+        if (group === 0) this.drawNature();
+        if (group === 1 || group === 3) this.drawVillage();
+        if (group === 2) this.drawPlaces();
     }
 
     // يضيف غرض في القرية — key: اسمه، owner: الشخص اللي يطلبه
@@ -388,6 +414,160 @@ class GameScene extends Phaser.Scene {
         item.gfx.setVisible(false);
         this.inventory[item.key] = true;
         this.pickTooltip.setVisible(false);
+    }
+
+    // ===================== الطبيعة (بكسل) =====================
+    // منقولة من ref/pixel-jazan-draw.py: نفس الألوان والمعادلات والأشكال.
+    // المرجع 320×180 والأرض عنده على 150. عندنا 267×150 والأرض على 134. فـ:
+    //   - الأحجام والعرض 1:1 (بيوتنا أصلاً بحجم بيوت المرجع)
+    //   - الارتفاعات فوق الأرض تنضرب في K = 134/150 (ry = تحويل y من المرجع)
+    //   - التراب: 30 صف في المرجع ← 16 صف عندنا
+    // الرمادي = نفس اللون بعد تحويله لرمادي (زي convert('L') في المرجع)
+    //
+    // كل طبقة Graphics لحالها. scrollFactor = سرعة الطبقة مع الكاميرا:
+    //   0 = ثابتة (السما والشمس والأرض الخضرا)، 0.15 السحب، 0.3 الجبال، 0.6 التلال، 1 = مع العالم
+    createNature(W, H) {
+        const layer = (depth, sf) => this.add.graphics().setDepth(depth).setScrollFactor(sf);
+        this.nature = {
+            sky:       layer(-10,  0),
+            sun:       layer(-9.5, 0),
+            clouds:    layer(-9,   0.15),
+            mountains: layer(-8,   0.3),
+            hills:     layer(-7,   0.6),
+            land:      layer(-6.5, 0),
+            palms:     layer(-6,   1),
+            ground:    layer(-5,   1),
+        };
+        this.drawNature();
+    }
+
+    drawNature() {
+        const m    = this.groupMix[0];
+        const col  = (hex) => mixColor(toGray(hex), hex, m);   // رمادي ← لون المرجع
+        const G    = (this.scale.height - 48) / PX;            // سطح الأرض عندنا = 134
+        const ROWS = this.scale.height / PX;                   // 150
+        const COLS = Math.ceil(this.scale.width / PX);         // 267
+        const K    = G / 150;                                  // تحويل الارتفاعات
+        const ry   = (y) => Math.round(y * K);
+        const n    = this.nature;
+
+        // disc() نفسها اللي في المرجع: صفوف أفقية، العرض int(sqrt(r²-dy²))
+        const disc = (g, x, y, r, c) => {
+            for (let dy = -r; dy <= r; dy++) {
+                const w = Math.floor(Math.sqrt(r * r - dy * dy));
+                px(g, c, x - w, y + dy, w * 2 + 1, 1);
+            }
+        };
+
+        // --- السما: ٦ ألوان، ولما نقرب من اللون الجاي (f > 0.7) بكسلات متداخلة ---
+        const SKY = ['#2f6fd0', '#3a80da', '#4b92e3', '#62a6ec', '#7fb9f2', '#a3d0f7'].map(hexInt).map(col);
+        const hz  = ry(118);
+        const sk  = n.sky;
+        sk.clear();
+        for (let y = 0; y < hz; y++) {
+            const b = y / hz * 6;
+            const i = Math.min(5, Math.floor(b));
+            const f = b - i;
+            px(sk, SKY[i], 0, y, COLS, 1);
+            if (f > 0.7 && i < 5) {
+                for (let x = y % 2; x < COLS; x += 2) px(sk, SKY[i + 1], x, y, 1, 1);   // (x+y)%2==0
+            }
+        }
+
+        // --- الشمس: disc(270,26,9) — انقلت لليسار عشان قائمة المكونات ما تغطيها ---
+        const su = n.sun;
+        su.clear();
+        disc(su, 178, ry(26), 9, col(hexInt('#ffe066')));
+
+        // --- السحب: ظل (#d6e9fb) نازل بكسلين، وفوقه أبيض. تتكرر كل 320 عشان تغطي الطبقة ---
+        const cl = n.clouds;
+        cl.clear();
+        const blobs = [[0, 0, 6], [7, 1, 5], [-7, 2, 4], [13, 3, 3], [-12, 3, 3]];
+        const shade = col(hexInt('#d6e9fb'));
+        const white = col(0xffffff);
+        for (const rep of [0, 320]) {
+            for (const [cx0, cy0, s] of [[60, 30, 1], [150, 20, 0.8], [215, 44, 0.7]]) {
+                const cx = cx0 + rep, cy = ry(cy0);
+                for (const [c, off] of [[shade, 2], [white, 0]]) {
+                    for (const [dx, dy, r] of blobs) {
+                        disc(cl, Math.floor(cx + dx * s), Math.floor(cy + dy * s + off), Math.max(1, Math.floor(r * s)), c);
+                    }
+                }
+            }
+        }
+
+        // --- جبال فيفا (بعيدة): yy = 96 + sin(x·.035+1)·10 + sin(x·.011)·8 ---
+        const mt = n.mountains;
+        mt.clear();
+        const mtFill = col(hexInt('#6f9c8e')), mtTop = col(hexInt('#8fb8a9'));
+        for (let x = 0; x < 430; x++) {
+            const yy = ry(Math.floor(96 + Math.sin(x * 0.035 + 1) * 10 + Math.sin(x * 0.011) * 8));
+            px(mt, mtFill, x, yy, 1, hz - yy + 1);
+            px(mt, mtTop,  x, yy, 1, 1);
+        }
+
+        // --- التلال الخضرا (قريبة): yy = 108 + sin(x·.05+.4)·5 + sin(x·.02+2)·4 ---
+        const hl = n.hills;
+        hl.clear();
+        const hlFill = col(hexInt('#3f8a4a')), hlTop = col(hexInt('#5aa35a'));
+        const hlBottom = ry(118 + 4);
+        for (let x = 0; x < 590; x++) {
+            const yy = ry(Math.floor(108 + Math.sin(x * 0.05 + 0.4) * 5 + Math.sin(x * 0.02 + 2) * 4));
+            px(hl, hlFill, x, yy, 1, hlBottom - yy + 1);
+            px(hl, hlTop,  x, yy, 1, 1);
+        }
+
+        // --- الأرض الخضرا: ٤ شرايط خضرا كل وحدة ٧ صفوف من 118، وبعدها شريط تراب فاتح لين 150 ---
+        const ld = n.land;
+        ld.clear();
+        const landBands = ['#4f9a4c', '#5aa352', '#66ab58', '#73b35e'];
+        landBands.forEach((hex, i) => {
+            const y1 = ry(118 + i * 7), y2 = ry(125 + i * 7);
+            px(ld, col(hexInt(hex)), 0, y1, COLS, y2 - y1);
+        });
+        px(ld, col(hexInt('#d2b07a')), 0, ry(146), COLS, G - ry(146));
+
+        // --- التراب: ٤ شرايط (كل وحدة ٤ صفوف بدل ٨)، وخط أسود فوق، ونقط عشوائية ثابتة ---
+        const gr = n.ground;
+        gr.clear();
+        const worldCols = this.worldW / PX;
+        ['#c8a26a', '#b89058', '#a7804a', '#96713f'].forEach((hex, i) => {
+            px(gr, col(hexInt(hex)), 0, G + i * 4, worldCols, 4);
+        });
+        px(gr, col(COLORS.black), 0, G, worldCols, 1);
+        // المرجع: 260 نقطة على 320 عمود ← عندنا نفس الكثافة على عرض العالم كله
+        const rnd = seededRandom(4);
+        const specks = [col(hexInt('#d8b47c')), col(hexInt('#8a6738'))];
+        const count = Math.round(260 * worldCols / 320 * (ROWS - G - 1) / 28);
+        for (let k = 0; k < count; k++) {
+            const x = Math.floor(rnd() * worldCols);
+            const y = G + 1 + Math.floor(rnd() * (ROWS - G - 1));
+            px(gr, specks[Math.floor(rnd() * 2)], x, y, 1, 1);
+        }
+
+        // --- النخل: palm(x, base, h) من المرجع ---
+        const pl = n.palms;
+        pl.clear();
+        const trunkA = col(hexInt('#7a4e2d')), trunkB = col(hexInt('#8e5e36'));
+        const frond  = col(COLORS.green),      frondDark = col(hexInt('#155c33'));
+        const palm = (x, base, h) => {
+            for (let k = 0; k < h; k++) {
+                px(pl, Math.floor(k / 3) % 2 ? trunkA : trunkB, x - 1, base - k, 3, 1);
+            }
+            const top = base - h;
+            for (const ang of [-150, -120, -60, -30, -90, -170, -10]) {
+                const a = ang * Math.PI / 180;
+                for (let t = 0; t < 16; t++) {
+                    const xx = Math.trunc(x + Math.cos(a) * t);
+                    const yy = Math.trunc(top + Math.sin(a) * t * 0.7 + t * t * 0.03);
+                    px(pl, frond,     xx, yy,     1, 1);
+                    px(pl, frondDark, xx, yy + 1, 1, 1);
+                }
+            }
+            disc(pl, x, top, 2, frondDark);
+        };
+        // المرجع فيه نخلتين (42 و36)، عندنا ٦ بين البيوت بالتناوب
+        [48, 205, 388, 540, 712, 792].forEach((x, i) => palm(x, G, i % 2 ? 36 : 42));
     }
 
     // ===================== البيوت (بكسل) =====================
