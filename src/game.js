@@ -470,6 +470,19 @@ class GameScene extends Phaser.Scene {
             this.ingredientUi.add([box, label, check]);
             this.slots[key] = { box, label, check };
         });
+
+        // أسماء البهارات: سطر تحت القائمة، يطلع لما تاخذ البهارات من العطار
+        const bottom = top + 2 * slotH + gap;
+        this.spiceNamesText = this.add.text(W - 12, bottom + 6,
+            this.dialogues.spiceNames.join('، '), {
+            fontFamily: 'Tajawal',
+            fontSize: '13px',
+            color: '#1b1b1b',
+            rtl: true,
+            backgroundColor: '#F3EEE6',
+            padding: { x: 6, y: 6 },
+        }).setOrigin(1, 0).setVisible(false);
+        this.ingredientUi.add(this.spiceNamesText);
     }
 
     showIngredientList() {
@@ -483,6 +496,7 @@ class GameScene extends Phaser.Scene {
         const slot = this.slots[key];
         slot.box.setFillStyle(COLORS.plaster);
         slot.check.setVisible(true);
+        if (key === 'spices') this.spiceNamesText.setVisible(true);
 
         // العالم ياخذ درجة لون أكثر
         this.raiseColorLevel();
