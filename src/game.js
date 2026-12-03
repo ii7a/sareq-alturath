@@ -64,7 +64,7 @@ class GameScene extends Phaser.Scene {
             attar:      { item: 'cardamom', ingredient: 'spices',  asked: false, done: false },
             butcher:    { item: 'knife',    ingredient: 'meat',    asked: false, done: false },
             woodcutter: { item: 'rope',     ingredient: 'wood',    asked: false, done: false },
-            khameer:    { item: 'ember',    ingredient: 'khameer', asked: false, done: false },
+            baker:      { item: 'ember',    ingredient: 'khameer', asked: false, done: false },
         };
 
         // أماكن القرية: السوق وحطب رجال الحطب ونارهم
@@ -74,7 +74,7 @@ class GameScene extends Phaser.Scene {
         this.npcs = [];
         this.addNpc('attar',      460,  40, 0x444444);
         this.addNpc('butcher',    772,  44, 0x3a3a3a);
-        this.addNpc('khameer',    980,  36, 0x505050);
+        this.addNpc('baker',      980,  36, 0x505050);
         this.addNpc('woodcutter', 2010, 42, 0x404040);
         this.addNpc('grandma',    2200, 34, 0x555555);   // آخر القرية يمين، قدام بيتها
 
@@ -84,7 +84,7 @@ class GameScene extends Phaser.Scene {
         this.addItem('cardamom', 'attar',      1372, gy - 36);  // على بسطة السوق
         this.addItem('knife',    'butcher',    1962, gy - 26);  // على كومة الحطب
         this.addItem('rope',     'woodcutter', 1590, gy - 6);   // على الأرض بين البيوت
-        this.addItem('ember',    'khameer',    2085, gy - 6);   // جنب نار رجال الحطب
+        this.addItem('ember',    'baker',      2085, gy - 6);   // جنب نار رجال الحطب
 
         // تلميح "خذ [E]" — واحد مشترك، يطلع فوق الغرض اللي جنبك
         this.pickTooltip = this.makeTooltip(this.dialogues.messages.pickHint);
