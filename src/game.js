@@ -10,6 +10,30 @@ const COLORS = {
     gray:    0x9A9A9A,  // رمادي الناسخ
 };
 
+// ألوان مشتقة للعالم (مو ألوان نقش — النقش يرجع بس بعد الطبخ)
+const SKY   = 0xB4C3E6;   // أزرق النقش مخلوط بأبيض الجص
+const EARTH = 0xA8834F;   // خوص أغمق
+
+// كل مكون ينجمع = مجموعة جديدة تاخذ لونها الكامل (النقش والموجة لنهاية الطبخ):
+//   مجموعة ٠ (أول مكون):  السما والأرض
+//   مجموعة ١ (الثاني):    الأبواب والشبابيك
+//   مجموعة ٢ (الثالث):    السوق (المظلة والطاولة) والنار والحطب
+//   مجموعة ٣ (الرابع):    لوحات المحلات وحواف البيوت بلون نقش خفيف
+const NAQSH = [COLORS.red, COLORS.blue, COLORS.yellow, COLORS.green];
+
+// لون نقش خفيف: أبيض الجص مخلوط بلون النقش
+function lightNaqsh(i) {
+    return mixColor(COLORS.plaster, NAQSH[i % 4], 0.45);
+}
+
+// يخلط لونين: t = 0 ← الأول، t = 1 ← الثاني
+function mixColor(from, to, t) {
+    const a = Phaser.Display.Color.IntegerToColor(from);
+    const b = Phaser.Display.Color.IntegerToColor(to);
+    const c = Phaser.Display.Color.Interpolate.ColorWithColor(a, b, 100, t * 100);
+    return Phaser.Display.Color.GetColor(c.r, c.g, c.b);
+}
+
 class GameScene extends Phaser.Scene {
     constructor() {
         super({ key: 'GameScene' });
@@ -35,8 +59,14 @@ class GameScene extends Phaser.Scene {
         this.cameras.main.setBounds(0, 0, WORLD_W, H);
         this.cameras.main.setBackgroundColor(COLORS.gray);
 
-        // الأرض: رمادي غامق مع خط أسود فوقها
+        // رجوع الألوان بالمجموعات: groupMix[n] من 0 (رمادي) إلى 1 (لونها الكامل)
+        // كل شي يتلوّن يتسجل في tintables: { obj, from, to, group }
+        this.groupMix  = [0, 0, 0, 0];
+        this.tintables = [];
+
+        // الأرض: رمادي غامق مع خط أسود فوقها ← تصير تراب (مجموعة ٠)
         const ground = this.add.rectangle(WORLD_W / 2, H - 24, WORLD_W, 48, 0x6b6b6b);
+        this.tintables.push({ obj: ground, from: 0x6b6b6b, to: EARTH, group: 0 });
         this.physics.add.existing(ground, true);
         this.add.rectangle(WORLD_W / 2, H - 48, WORLD_W, 3, COLORS.black);
 
@@ -135,6 +165,10 @@ class GameScene extends Phaser.Scene {
 
         this.createIngredientList(W);
         this.createReturnHint(W);
+
+        // طبقة الوميض (بيضاء وشفافة لين ينجمع مكون)
+        this.flash = this.add.rectangle(W / 2, H / 2, W, H, 0xffffff)
+            .setScrollFactor(0).setDepth(30).setAlpha(0);
         this.createDialogueBox(W, H);
 
         this.cursors = this.input.keyboard.createCursorKeys();
@@ -182,41 +216,80 @@ class GameScene extends Phaser.Scene {
         // العمود: من اللوحة للأرض، جنب الشخص ووراه (depth -1 = ورا كل شي)
         this.add.rectangle(poleX, (boardY + gy) / 2, 4, gy - boardY, 0x5a5a5a)
             .setStrokeStyle(1, COLORS.black).setDepth(-1);
-        // اللوحة: أبيض الجص بخط أسود
-        this.add.rectangle(x, boardY, boardW, boardH, COLORS.plaster)
+        // اللوحة: أبيض الجص بخط أسود ← لون نقش خفيف (مجموعة ٣)
+        const board = this.add.rectangle(x, boardY, boardW, boardH, COLORS.plaster)
             .setStrokeStyle(2, COLORS.black).setDepth(1);
+        const signIndex = this.tintables.filter(t => t.isSign).length;
+        this.tintables.push({ obj: board, from: COLORS.plaster, to: lightNaqsh(signIndex), group: 3, isSign: true });
     }
 
     // السوق (بسطة العطار) ومكان رجال الحطب
     buildPlaces(H) {
-        const gy = H - 48;
-        const g  = this.add.graphics();
+        this.placesGfx = this.add.graphics();
+        this.drawPlaces();
+    }
+
+    // يرسم السوق والحطب والنار بدرجة لون مجموعة ٢
+    drawPlaces() {
+        const gy = this.scale.height - 48;
+        const g  = this.placesGfx;
+        const c  = (gray, color) => mixColor(gray, color, this.groupMix[2]);
+        g.clear();
         g.lineStyle(2, COLORS.black);
 
         // بسطة السوق: طاولة وعمودين ومظلة
-        g.fillStyle(0x7a7a7a);
+        g.fillStyle(c(0x7a7a7a, COLORS.palm));
         g.fillRect(1325, gy - 30, 80, 30);  g.strokeRect(1325, gy - 30, 80, 30);   // الطاولة
-        g.fillStyle(0x5a5a5a);
+        g.fillStyle(c(0x5a5a5a, EARTH));
         g.fillRect(1327, gy - 80, 5, 50);   g.strokeRect(1327, gy - 80, 5, 50);    // عمود يسار
         g.fillRect(1398, gy - 80, 5, 50);   g.strokeRect(1398, gy - 80, 5, 50);    // عمود يمين
-        g.fillStyle(0xb0b0b0);
+        g.fillStyle(c(0xb0b0b0, COLORS.red));
         g.fillTriangle(1315, gy - 78, 1365, gy - 100, 1415, gy - 78);               // المظلة
         g.strokeTriangle(1315, gy - 78, 1365, gy - 100, 1415, gy - 78);
 
         // كومة حطب رجال الحطب
-        g.fillStyle(0x6e6e6e);
+        g.fillStyle(c(0x6e6e6e, EARTH));
         for (let i = 0; i < 3; i++) {
             g.fillRect(1945, gy - 8 - i * 7, 46 - i * 8, 7);
             g.strokeRect(1945, gy - 8 - i * 7, 46 - i * 8, 7);
         }
 
-        // نار رجال الحطب: حجار وشعلة رمادية (العالم رمادي)
+        // نار رجال الحطب: حجار وشعلة
         g.fillStyle(0x666666);
         g.fillEllipse(2050, gy - 4, 12, 8);
         g.fillEllipse(2070, gy - 4, 12, 8);
-        g.fillStyle(0x888888);
+        g.fillStyle(c(0x888888, COLORS.yellow));
         g.fillTriangle(2048, gy - 4, 2060, gy - 30, 2072, gy - 4);
         g.strokeTriangle(2048, gy - 4, 2060, gy - 30, 2072, gy - 4);
+    }
+
+    // تنادى مع كل مكون ينجمع: المجموعة الجاية تتلوّن خلال ثانية، مع وميض خفيف
+    raiseColorLevel() {
+        const group = Object.keys(this.collected).length - 1;   // ٠..٣
+        const anim  = { t: 0 };
+        this.tweens.add({
+            targets: anim,
+            t: 1,
+            duration: 1000,
+            ease: 'Sine.easeInOut',
+            onUpdate: () => {
+                this.groupMix[group] = anim.t;
+                this.applyColorMix();
+            },
+        });
+
+        // وميض: طبقة بيضاء خفيفة فوق الشاشة تختفي خلال ثانية
+        this.flash.setAlpha(0.35);
+        this.tweens.add({ targets: this.flash, alpha: 0, duration: 1000, ease: 'Quad.easeOut' });
+    }
+
+    // يطبّق درجة كل مجموعة على أشياءها
+    applyColorMix() {
+        this.cameras.main.setBackgroundColor(mixColor(COLORS.gray, SKY, this.groupMix[0]));
+        for (const { obj, from, to, group } of this.tintables) {
+            obj.setFillStyle(mixColor(from, to, this.groupMix[group]));
+        }
+        this.drawPlaces();
     }
 
     // يضيف غرض في القرية — key: اسمه، owner: الشخص اللي يطلبه
@@ -281,21 +354,26 @@ class GameScene extends Phaser.Scene {
             [2270, 130, 150],
         ];
         const groundTop = H - 48;
-        for (const [cx, bw, bh] of buildings) {
+        // ألوان الأبواب تتناوب بين ألوان النقش (تبان مع رجوع الألوان)
+        const doorColors = [COLORS.blue, COLORS.green, COLORS.red, COLORS.yellow];
+        buildings.forEach(([cx, bw, bh], i) => {
             const cy = groundTop - bh / 2;
             // الجدار: أبيض الجص بخط أسود — بدون نقش (العالم رمادي)
             this.add.rectangle(cx, cy, bw, bh, COLORS.plaster)
                 .setStrokeStyle(2, COLORS.black);
-            // حافة السطح
-            this.add.rectangle(cx, groundTop - bh - 3, bw + 8, 6, COLORS.plaster)
+            // حافة السطح ← لون نقش خفيف (مجموعة ٣)
+            const roof = this.add.rectangle(cx, groundTop - bh - 3, bw + 8, 6, COLORS.plaster)
                 .setStrokeStyle(2, COLORS.black);
-            // شباك
-            this.add.rectangle(cx, cy - bh / 4, 20, 20, COLORS.gray)
+            this.tintables.push({ obj: roof, from: COLORS.plaster, to: lightNaqsh(i + 1), group: 3 });
+            // شباك ← خشب (مجموعة ١)
+            const win = this.add.rectangle(cx, cy - bh / 4, 20, 20, COLORS.gray)
                 .setStrokeStyle(2, COLORS.black);
-            // باب
-            this.add.rectangle(cx, groundTop - 18, 22, 36, 0x6b6b6b)
+            this.tintables.push({ obj: win, from: COLORS.gray, to: COLORS.palm, group: 1 });
+            // باب ← لون نقش (مجموعة ١)
+            const door = this.add.rectangle(cx, groundTop - 18, 22, 36, 0x6b6b6b)
                 .setStrokeStyle(2, COLORS.black);
-        }
+            this.tintables.push({ obj: door, from: 0x6b6b6b, to: doorColors[i % 4], group: 1 });
+        });
     }
 
     createDialogueBox(W, H) {
@@ -391,6 +469,9 @@ class GameScene extends Phaser.Scene {
         const slot = this.slots[key];
         slot.box.setFillStyle(COLORS.plaster);
         slot.check.setVisible(true);
+
+        // العالم ياخذ درجة لون أكثر
+        this.raiseColorLevel();
 
         // جمعنا الأربعة؟ ← "ارجع للجدة" + السهم
         if (Object.keys(this.collected).length === 4) {
