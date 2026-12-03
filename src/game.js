@@ -627,11 +627,7 @@ class GameScene extends Phaser.Scene {
             who.tooltip.setVisible(false);
         }
 
-        this.dlgName.setText(npc.name);
-        this.dlgText.setText(this.dialogueLines[0]);
-        this.dlgHint.setText(
-            this.dialogueLines.length === 1 ? 'E للإغلاق' : 'E للمتابعة'
-        );
+        this.showDialogueLine();
 
         this.dlgBg.setVisible(true);
         this.dlgName.setVisible(true);
@@ -639,14 +635,31 @@ class GameScene extends Phaser.Scene {
         this.dlgHint.setVisible(true);
     }
 
+    // يعرض السطر رقم this.dialogueLine، مع اسم المتكلم فوق المربع.
+    // السطر في dialogues.json يكون واحد من شكلين:
+    //   "نص"                                  ← يقوله الشخص اللي نكلمه (زي قبل)
+    //   { "speaker": "hero", "text": "نص" }   ← يقوله البطل
+    //   (speaker يقدر يكون كمان مفتاح أي شخص: "grandma"، "attar"...)
+    showDialogueLine() {
+        const line    = this.dialogueLines[this.dialogueLine];
+        const text    = typeof line === 'string' ? line : line.text;
+        const speaker = (typeof line === 'object' && line.speaker) || this.dialogueNpc;
+        const isHero  = speaker === 'hero';
+
+        this.dlgName.setText(this.dialogues[speaker].name);
+        this.dlgName.setColor(isHero ? '#a9bde8' : '#c8a96e');   // البطل بلون ثاني
+        this.dlgText.setText(text);
+
+        const isLast = this.dialogueLine === this.dialogueLines.length - 1;
+        this.dlgHint.setText(isLast ? 'E للإغلاق' : 'E للمتابعة');
+    }
+
     advanceDialogue() {
         const lines = this.dialogueLines;
         this.dialogueLine++;
 
         if (this.dialogueLine < lines.length) {
-            this.dlgText.setText(lines[this.dialogueLine]);
-            const isLast = this.dialogueLine === lines.length - 1;
-            this.dlgHint.setText(isLast ? 'E للإغلاق' : 'E للمتابعة');
+            this.showDialogueLine();
         } else {
             this.dialogueOpen = false;
             this.dialogueNpc  = null;
