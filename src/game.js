@@ -1,3 +1,15 @@
+// ألوان نقش جدران جازان (من CLAUDE.md)
+const COLORS = {
+    red:     0xC0272D,  // أحمر النقش
+    blue:    0x2346A8,  // أزرق النقش
+    yellow:  0xE3B02A,  // أصفر النقش
+    green:   0x1F7A45,  // أخضر النقش
+    plaster: 0xF3EEE6,  // أبيض الجص
+    palm:    0xC49A62,  // خوص
+    black:   0x1B1B1B,  // أسود الخط
+    gray:    0x9A9A9A,  // رمادي الناسخ
+};
+
 class GameScene extends Phaser.Scene {
     constructor() {
         super({ key: 'GameScene' });
@@ -17,12 +29,19 @@ class GameScene extends Phaser.Scene {
         this.dialogueNpc  = null;
         this.tooltipSeen  = false;
 
-        this.cameras.main.setBackgroundColor('#9a9a9a');
+        // العالم أعرض من الشاشة — الكاميرا تمشي مع البطل
+        const WORLD_W = 2400;
+        this.worldW = WORLD_W;
+        this.physics.world.setBounds(0, 0, WORLD_W, H);
+        this.cameras.main.setBounds(0, 0, WORLD_W, H);
+        this.cameras.main.setBackgroundColor(COLORS.gray);
 
-        const ground = this.add.rectangle(W / 2, H - 24, W, 48, 0x6b6b6b);
+        // الأرض: رمادي غامق مع خط أسود فوقها
+        const ground = this.add.rectangle(WORLD_W / 2, H - 24, WORLD_W, 48, 0x6b6b6b);
         this.physics.add.existing(ground, true);
+        this.add.rectangle(WORLD_W / 2, H - 48, WORLD_W, 3, COLORS.black);
 
-        this.buildVillage(W, H);
+        this.buildVillage(H);
 
         // === اختبار القدر (مؤقت) ===
         this.potColored = false;
@@ -56,20 +75,22 @@ class GameScene extends Phaser.Scene {
         ).setOrigin(0.5, 1).setDepth(5).setVisible(false);
 
         // البطل
-        this.player = this.add.rectangle(W - 60, H - 92, 28, 44, 0x222222);
+        // البطل — يبدأ يسار القرية
+        this.player = this.add.rectangle(60, H - 92, 28, 44, 0x222222);
         this.physics.add.existing(this.player);
         this.player.body.setCollideWorldBounds(true);
         this.physics.add.collider(this.player, ground);
+        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
-        // واجهة
-        this.add.text(W - 12, 12, 'البطارية ١٪', {
+        // واجهة — setScrollFactor(0) يثبّتها على الشاشة لما الكاميرا تتحرك
+        this.add.text(12, 12, 'البطارية ١٪', {
             fontFamily: 'Tajawal',
             fontSize: '18px',
             color: '#1a1a1a',
             rtl: true,
             backgroundColor: 'rgba(255,255,255,0.3)',
             padding: { x: 6, y: 3 },
-        }).setOrigin(1, 0);
+        }).setOrigin(0, 0).setScrollFactor(0);
 
         this.add.text(W / 2, 12, 'القرية الرمادية', {
             fontFamily: 'Tajawal',
@@ -77,7 +98,7 @@ class GameScene extends Phaser.Scene {
             color: '#1a1a1a',
             rtl: true,
             padding: { x: 4, y: 6 },
-        }).setOrigin(0.5, 0);
+        }).setOrigin(0.5, 0).setScrollFactor(0);
 
         // تلميح الأزرار — 22px
         this.add.text(W - 12, H - 12,
@@ -88,7 +109,7 @@ class GameScene extends Phaser.Scene {
             rtl: true,
             backgroundColor: 'rgba(255,255,255,0.35)',
             padding: { x: 6, y: 3 },
-        }).setOrigin(1, 1);
+        }).setOrigin(1, 1).setScrollFactor(0);
 
         this.createDialogueBox(W, H);
 
@@ -97,19 +118,37 @@ class GameScene extends Phaser.Scene {
         this.cKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
     }
 
-    buildVillage(W, H) {
+    buildVillage(H) {
+        // [مركز x, العرض, الارتفاع] — آخر بيت (يمين) بيت الجدة
         const buildings = [
-            [80,  90, 130],
-            [220, 100, 160],
-            [390, 85,  140],
-            [545, 95,  120],
-            [680, 80,  150],
+            [80,   90,  130],
+            [220,  100, 160],
+            [390,  85,  140],
+            [545,  95,  120],
+            [680,  80,  150],
+            [880,  110, 140],
+            [1070, 90,  170],
+            [1260, 100, 130],
+            [1470, 120, 150],
+            [1690, 90,  140],
+            [1900, 100, 160],
+            [2270, 130, 150],
         ];
         const groundTop = H - 48;
         for (const [cx, bw, bh] of buildings) {
             const cy = groundTop - bh / 2;
-            this.add.rectangle(cx, cy, bw, bh, 0x737373);
-            this.add.rectangle(cx, cy - 10, 22, 22, 0x9a9a9a);
+            // الجدار: أبيض الجص بخط أسود — بدون نقش (العالم رمادي)
+            this.add.rectangle(cx, cy, bw, bh, COLORS.plaster)
+                .setStrokeStyle(2, COLORS.black);
+            // حافة السطح
+            this.add.rectangle(cx, groundTop - bh - 3, bw + 8, 6, COLORS.plaster)
+                .setStrokeStyle(2, COLORS.black);
+            // شباك
+            this.add.rectangle(cx, cy - bh / 4, 20, 20, COLORS.gray)
+                .setStrokeStyle(2, COLORS.black);
+            // باب
+            this.add.rectangle(cx, groundTop - 18, 22, 36, 0x6b6b6b)
+                .setStrokeStyle(2, COLORS.black);
         }
     }
 
@@ -121,7 +160,7 @@ class GameScene extends Phaser.Scene {
 
         this.dlgBg = this.add.rectangle(
             W / 2, boxTop + boxH / 2, W - 36, boxH, 0x1a1a1a
-        ).setAlpha(0.93).setStrokeStyle(1, 0x555555).setDepth(20).setVisible(false);
+        ).setAlpha(0.93).setStrokeStyle(1, 0x555555).setDepth(20).setScrollFactor(0).setVisible(false);
 
         this.dlgName = this.add.text(rX, boxTop + 8, '', {
             fontFamily: 'Tajawal',
@@ -129,7 +168,7 @@ class GameScene extends Phaser.Scene {
             color: '#c8a96e',
             rtl: true,
             padding: { x: 4, y: 4 },
-        }).setOrigin(1, 0).setDepth(21).setVisible(false);
+        }).setOrigin(1, 0).setDepth(21).setScrollFactor(0).setVisible(false);
 
         this.dlgText = this.add.text(rX, boxTop + 30, '', {
             fontFamily: 'Tajawal',
@@ -138,7 +177,7 @@ class GameScene extends Phaser.Scene {
             rtl: true,
             wordWrap: { width: W - 72 },
             padding: { x: 4, y: 6 },
-        }).setOrigin(1, 0).setDepth(21).setVisible(false);
+        }).setOrigin(1, 0).setDepth(21).setScrollFactor(0).setVisible(false);
 
         this.dlgHint = this.add.text(rX, H - 7, '', {
             fontFamily: 'Tajawal',
@@ -146,7 +185,7 @@ class GameScene extends Phaser.Scene {
             color: '#888888',
             rtl: true,
             padding: { x: 4, y: 4 },
-        }).setOrigin(1, 1).setDepth(21).setVisible(false);
+        }).setOrigin(1, 1).setDepth(21).setScrollFactor(0).setVisible(false);
     }
 
     openDialogue(npcKey) {
