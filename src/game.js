@@ -130,18 +130,9 @@ class GameScene extends Phaser.Scene {
 
         this.buildVillage(H);
 
-        // === اختبار القدر (مؤقت) ===
-        this.potColored = false;
-        this.potGraphics = this.add.graphics();
-        this.potLabel = this.add.text(308, H - 90, 'C للتبديل | رمادي', {
-            fontFamily: 'Tajawal',
-            fontSize: '14px',
-            color: '#ffffff',
-            rtl: true,
-            backgroundColor: 'rgba(0,0,0,0.6)',
-            padding: { x: 5, y: 3 },
-        }).setOrigin(0.5, 1).setDepth(2);
-        this.drawPot(H);
+        // القدر: جنب بيت الجدة، مخفي لين ترجع لها بكل المكونات
+        this.potGraphics = this.add.graphics().setVisible(false);
+        this.drawPot();
 
         // حالة المهمة
         this.questStarted = false;   // صارت true بعد ما تخلص الجدة كلامها الأول
@@ -233,7 +224,6 @@ class GameScene extends Phaser.Scene {
 
         this.cursors = this.input.keyboard.createCursorKeys();
         this.eKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
-        this.cKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
 
         // === زر تجربة مؤقت: N يظهر/يخفي النقوش (بعدين تطلع مع موجة الألوان) ===
         this.input.keyboard.on('keydown-N', () => {
@@ -866,7 +856,8 @@ class GameScene extends Phaser.Scene {
                     this.returned = true;
                     this.returnMsg.setVisible(false);
                     this.grandmaArrow.setVisible(false);
-                    // بكرة: هنا تبدأ لعبة الحش
+                    this.showPot();
+                    // بعدين: هنا تبدأ لعبة الحش ثم الطبخ
                 });
             } else {
                 this.openDialogue('grandma', 'waiting');
@@ -959,88 +950,66 @@ class GameScene extends Phaser.Scene {
         }
     }
 
-    drawPot(H) {
-        if (H === undefined) H = this.scale.height;
-        const g  = this.potGraphics;
+    // القدر بالبكسل: قدر فخار على ٣ حجار وتحته نار. ألوان الفخار والنار من المرجع
+    // مكانه: يسار الجدة (x = 2200)، قبل بيتها — بوحدة بكسل رسم
+    drawPot() {
+        const g   = this.potGraphics;
+        const G   = (this.scale.height - 48) / PX;   // 134
+        const cx  = 721;                             // 2163 بكسل شاشة
+        const K   = COLORS.black;
+        const clay      = hexInt('#b5653a');         // فخار (جرار المرجع)
+        const clayDark  = hexInt('#8f4a28');
+        const clayLight = hexInt('#cf7f50');
+        const log       = hexInt('#6b4226');         // حطب النار (المرجع)
+        const stone     = 0x7a7a7a;
         g.clear();
 
-        const c   = this.potColored;
-        const COL = c ? {
-            rim:       0xc8a97a,
-            body:      0xb5956a,
-            handles:   0x9a7a52,
-            belt:      0x8b5e3c,
-            food:      0x8b3a2a,
-            fireOuter: 0xff6600,
-            fireInner: 0xffdd00,
-            stone:     0x7a6a56,
-        } : {
-            rim:       0xb8b8b8,  // فاتح   ← بيج
-            body:      0x909090,  // وسط    ← بني حجري
-            handles:   0x787878,  // غامق   ← بني غامق
-            belt:      0x606060,  // داكن   ← بني داكن
-            food:      0x444444,  // قاتم   ← داخل القدر
-            fireOuter: 0x787878,  // رمادي متوسط (مش أبيض)
-            fireInner: 0x888888,  // رمادي متوسط أفتح قليلاً
-            stone:     0x666666,  // غامق   ← حجر داكن
-        };
+        // الحطب تحت
+        for (let k = 0; k < 3; k++) px(g, log, cx - 6 + k * 4, G - 1, 3, 2);
 
-        // الحجم نصف طول البطل تقريباً (البطل 44px ← القدر ~22px)
-        const gndY = H - 48;      // سطح الأرض
-        const px   = 308;         // بين البيت الثاني (x≤270) والثالث (x≥348)
-        const py   = gndY - 19;   // قاع القدر يلمس رؤوس الحجار
+        // النار: مثلث أصفر بخط أسود وقلبه أحمر (زي نار المرجع)، أعرض من القدر شوي
+        for (let r = 0; r < 5; r++) {
+            const half = 6 - r;
+            const y = G - 2 - r;
+            px(g, K, cx - half - 1, y, half * 2 + 3, 1);
+            px(g, COLORS.yellow, cx - half, y, half * 2 + 1, 1);
+            if (half >= 2) px(g, COLORS.red, cx - half + 2, y, half * 2 - 3, 1);
+        }
 
-        // ١ — الحجار الثلاثة على الأرض (تُرسم أول)
-        g.fillStyle(COL.stone);
-        g.fillEllipse(px - 11, gndY - 4, 11, 7);  // يسار
-        g.fillEllipse(px + 11, gndY - 4, 11, 7);  // يمين
-        g.fillEllipse(px,      gndY - 5,  8, 6);  // وسط (أصغر)
+        // الحجار الثلاث
+        for (const sx of [cx - 6, cx, cx + 6]) {
+            px(g, K, sx - 2, G - 4, 4, 4);
+            px(g, stone, sx - 1, G - 3, 2, 3);
+        }
 
-        // ٢ — شعلات صغيرة بين الحجار (تُرسم قبل القدر فتختفي تحته)
-        const ft = gndY - 16;  // رأس الشعلة (يقع تحت القدر، مخفي)
-        g.fillStyle(COL.fireInner);
-        g.fillTriangle(px - 7, gndY - 2, px - 3, ft,     px + 1, gndY - 2);
-        g.fillStyle(COL.fireOuter);
-        g.fillTriangle(px - 2, gndY - 2, px + 2, ft - 4, px + 6, gndY - 2);
-        g.fillStyle(COL.fireInner);
-        g.fillTriangle(px - 4, gndY - 2, px,     ft - 2, px + 4, gndY - 2);
+        // جسم القدر: صفوف من تحت لفوق، كل صف نص عرضه (٨ صفوف = 24 بكسل شاشة)
+        const halves = [3, 4, 5, 5, 5, 5, 4, 3];
+        const bottom = G - 5;
+        px(g, K, cx - 3, bottom + 1, 7, 1);                       // خط القاع
+        halves.forEach((h, i) => {
+            const y = bottom - i;
+            px(g, K,    cx - h - 1, y, h * 2 + 3, 1);              // الخط الأسود
+            px(g, clay, cx - h,     y, h * 2 + 1, 1);
+        });
+        const topY = bottom - halves.length;                       // فوق آخر صف
+        // لمعة على يسار الجسم
+        px(g, clayLight, cx - 3, bottom - 5, 1, 2);
+        // حزام غامق بالنص
+        px(g, clayDark, cx - 4, bottom - 3, 9, 1);
 
-        // ٣ — جسم القدر (شبه منحرف ~22px ارتفاعاً)
-        g.fillStyle(COL.body);
-        g.fillPoints([
-            { x: px - 13, y: py - 11 },
-            { x: px + 13, y: py - 11 },
-            { x: px + 10, y: py + 11 },
-            { x: px - 10, y: py + 11 },
-        ], true);
+        // الرقبة والحافة
+        px(g, K,        cx - 4, topY - 2, 9, 3);
+        px(g, clayDark, cx - 3, topY - 1, 7, 1);
+    }
 
-        // ٤ — الحافة العلوية
-        g.fillStyle(COL.rim);
-        g.fillRect(px - 14, py - 15, 28, 4);
-
-        // ٥ — الأكل داخل الفتحة
-        g.fillStyle(COL.food);
-        g.fillEllipse(px, py - 11, 20, 6);
-
-        // ٦ — الحزام البارز
-        g.fillStyle(COL.belt);
-        g.fillRect(px - 12, py - 1, 24, 4);
-
-        // ٧ — اليدان
-        g.fillStyle(COL.handles);
-        g.fillRect(px - 20, py - 5, 8, 8);  // يسار
-        g.fillRect(px + 12, py - 5, 8, 8);  // يمين
+    // يطلع القدر (لما ترجع للجدة بكل المكونات)
+    showPot() {
+        this.potGraphics.setVisible(true);
     }
 
     update() {
         const body = this.player.body;
         const { left, right, space } = this.cursors;
-
-        if (Phaser.Input.Keyboard.JustDown(this.cKey)) {
-            this.potColored = !this.potColored;
-            this.potLabel.setText('C للتبديل | ' + (this.potColored ? 'ملوّن' : 'رمادي'));
-            this.drawPot();
-        }
 
         if (this.dialogueOpen) {
             body.setVelocityX(0);
