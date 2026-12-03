@@ -119,10 +119,11 @@ class GameScene extends Phaser.Scene {
         // الأغراض — ما تنشال إلا بعد ما صاحبها يطلبها
         const gy = H - 48;
         this.items = [];
-        this.addItem('cardamom', 'attar',      1372, gy - 36);  // على بسطة السوق
-        this.addItem('knife',    'butcher',    1962, gy - 26);  // على كومة الحطب
-        this.addItem('rope',     'woodcutter', 1590, gy - 6);   // على الأرض بين البيوت
-        this.addItem('ember',    'baker',      2085, gy - 6);   // جنب نار رجال الحطب
+        // y = قاعدة الغرض (المكان اللي قاعد عليه)
+        this.addItem('cardamom', 'attar',      1372, gy - 30);  // على بسطة السوق
+        this.addItem('knife',    'butcher',    1962, gy - 22);  // على كومة الحطب
+        this.addItem('rope',     'woodcutter', 1590, gy);       // على الأرض بين البيوت
+        this.addItem('ember',    'baker',      2088, gy);       // جنب نار رجال الحطب
 
         // تلميح "خذ [E]" — واحد مشترك، يطلع فوق الغرض اللي جنبك
         this.pickTooltip = this.makeTooltip(this.dialogues.messages.pickHint);
@@ -293,30 +294,42 @@ class GameScene extends Phaser.Scene {
     }
 
     // يضيف غرض في القرية — key: اسمه، owner: الشخص اللي يطلبه
+    // الرسمة تطلع لفوق من (x, y) — y قاعدة الغرض
     addItem(key, owner, x, y) {
         const g = this.add.graphics({ x, y }).setDepth(3);
         g.lineStyle(2, COLORS.black);
+        let h;   // ارتفاع الرسمة — عشان تلميح "خذ [E]" يطلع فوقها
 
-        if (key === 'cardamom') {          // كيس هيل
+        if (key === 'cardamom') {          // كيس هيل: كيس منفوخ ورقبة مربوطة
             g.fillStyle(0xb0b0b0);
-            g.fillRect(-7, -6, 14, 12);  g.strokeRect(-7, -6, 14, 12);
-            g.strokeLineShape(new Phaser.Geom.Line(-4, -9, 4, -9));          // الربطة
-        } else if (key === 'knife') {      // سكين
-            g.fillStyle(0xd0d0d0);
-            g.fillTriangle(-10, -2, 6, -2, 6, 3);  g.strokeTriangle(-10, -2, 6, -2, 6, 3);
+            g.fillRoundedRect(-12, -22, 24, 22, 6);  g.strokeRoundedRect(-12, -22, 24, 22, 6);
+            g.fillRect(-5, -29, 10, 8);              g.strokeRect(-5, -29, 10, 8);     // الرقبة
+            g.lineStyle(3, COLORS.black);
+            g.strokeLineShape(new Phaser.Geom.Line(-7, -24, 7, -24));                   // الربطة
+            h = 29;
+        } else if (key === 'knife') {      // سكين: نصل مدبب ومقبض أسود
+            g.fillStyle(0xd8d8d8);
+            g.fillTriangle(-22, -4, 8, -11, 8, 0);  g.strokeTriangle(-22, -4, 8, -11, 8, 0);
             g.fillStyle(COLORS.black);
-            g.fillRect(6, -2, 8, 5);
-        } else if (key === 'rope') {       // حبل ملفوف
-            g.lineStyle(3, 0x707070);
-            g.strokeCircle(0, -4, 8);
+            g.fillRoundedRect(8, -9, 16, 8, 2);
+            h = 11;
+        } else if (key === 'rope') {       // حبل ملفوف: لفتين
+            g.lineStyle(5, 0x707070);
+            g.strokeCircle(0, -14, 12);
+            g.strokeCircle(0, -14, 5);
             g.lineStyle(2, COLORS.black);
-            g.strokeCircle(0, -4, 4);
-        } else if (key === 'ember') {      // جمرة
+            g.strokeCircle(0, -14, 15);
+            h = 29;
+        } else if (key === 'ember') {      // جمرة: حجر مدوّر بشقوق
             g.fillStyle(0x8a8a8a);
-            g.fillCircle(0, -3, 5);  g.strokeCircle(0, -3, 5);
+            g.fillCircle(0, -10, 10);  g.strokeCircle(0, -10, 10);
+            g.lineStyle(2, 0x5a5a5a);
+            g.strokeLineShape(new Phaser.Geom.Line(-5, -13, 2, -8));
+            g.strokeLineShape(new Phaser.Geom.Line(2, -8, 6, -12));
+            h = 20;
         }
 
-        this.items.push({ key, owner, x, y, gfx: g, taken: false });
+        this.items.push({ key, owner, x, y, h, gfx: g, taken: false });
     }
 
     // أقرب غرض تقدر تشيله الحين، أو null
@@ -324,8 +337,9 @@ class GameScene extends Phaser.Scene {
         for (const it of this.items) {
             if (it.taken) continue;
             if (!this.quests[it.owner].asked) continue;
-            const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, it.x, it.y);
-            if (d < 40) return it;
+            // المسافة لنص الغرض (مو قاعدته)
+            const d = Phaser.Math.Distance.Between(this.player.x, this.player.y, it.x, it.y - it.h / 2);
+            if (d < 45) return it;
         }
         return null;
     }
@@ -742,7 +756,7 @@ class GameScene extends Phaser.Scene {
 
         // "خذ [E]" فوق الغرض لو صاحبه طلبه
         if (item) {
-            this.pickTooltip.setPosition(item.x, item.y - 14).setVisible(true);
+            this.pickTooltip.setPosition(item.x, item.y - item.h - 6).setVisible(true);
         } else {
             this.pickTooltip.setVisible(false);
         }
