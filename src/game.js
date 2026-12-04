@@ -363,7 +363,8 @@ const ENTRANCE_KEYS = ['elder', 'woman', 'youth'];
 //   القمة (90):              تقفز لها من آخر الحافة ٣ (يمين)
 // كل حافة أعلى بـ 78: البطل (66) + سماكة الحافة (9) يتسع تحت الحافة اللي فوقه،
 // والقفزة توصل 138. الفتحات 54 وبس في أماكن ما فوقها حافة (عشان يقدر يقفز)
-const TOP_SPACE = 400;      // كم العالم يمتد فوق الشاشة (للجبل)
+const TOP_SPACE = 500;      // كم العالم يمتد فوق الشاشة (للجبل)
+const MOUNTAIN_LIFT = 90;   // فوق الجبل الكاميرا ترفع زيادة، عشان البطل يبان فوق شريط التحكم ومربع الحوار
 const MOUNTAIN = {
     groundEnd: 2430,        // الأرض العادية تخلص هنا، وتبدأ قاعدة الجبل
     foot: 2385,             // يرجع هنا اللي يطيح (مؤقت لين نقطة الحفظ)
@@ -377,10 +378,24 @@ const MOUNTAIN = {
         [2760, 3165, 168],                      // الحافة ٣
     ],
     summit: { x0: 2730, x1: 3060, y: 90 },      // القمة
+    // الفتحات: [من x، لين x، مستوى الحافة] — اللي يطيح فيها بس ينحسب طاح
+    holes: [[2550, 2604, 324], [3165, 3219, 246]],
     // حد الجبل من فوق (يسار ← يمين): نقاط [x, y] والخط بينها مستقيم
+    // متعرّج زي جبال فيفا: نتوءات وصخور بارزة، وقمتين صغيرة جنب القمة، والجهتين مو متساوية
+    // (اليسار أشد انحدار ونتوءاته أكبر، واليمين أطول وأهدى)
     outline: [
-        [2385, 402], [2430, 324], [2490, 280], [2580, 210], [2670, 140], [2730, 90],
-        [3060, 90], [3240, 190], [3450, 300], [3510, 324], [3600, 324],
+        [2385, 402], [2394, 387], [2403, 390], [2412, 372], [2421, 351], [2430, 324],
+        [2442, 315], [2451, 321], [2463, 303], [2475, 306], [2484, 288], [2502, 282],
+        [2511, 264], [2523, 270], [2535, 252], [2556, 246], [2565, 228], [2577, 234],
+        [2589, 210], [2604, 201], [2616, 207], [2628, 183], [2640, 177], [2649, 156],
+        [2661, 162], [2673, 138], [2685, 129], [2694, 105], [2703, 99], [2709, 72],
+        [2715, 63], [2721, 69], [2724, 81], [2730, 90],
+        [3060, 90], [3066, 81], [3075, 72], [3084, 75], [3093, 87], [3105, 99],
+        [3117, 96], [3129, 114], [3144, 120], [3159, 117], [3171, 138], [3186, 150],
+        [3201, 147], [3213, 165], [3231, 177], [3246, 174], [3261, 195], [3279, 207],
+        [3294, 204], [3312, 225], [3330, 237], [3348, 234], [3366, 255], [3387, 267],
+        [3405, 264], [3423, 282], [3444, 291], [3462, 288], [3480, 306], [3501, 315],
+        [3519, 312], [3534, 324], [3600, 324],
     ],
     worldW: 3600,
 };
@@ -486,14 +501,18 @@ class GameScene extends Phaser.Scene {
         // اللي يصد البطل (مخفي، للفيزياء بس) — شكله ينرسم في createNature:
         // الأرض العادية لين أول الجبل، وقاعدة الجبل (من 324 لين تحت، وفيها الحفرة)،
         // والحواف المحفورة في وجه الجبل، والقمة. الجبل نفسه رسمة ما تصد
+        // passable = حافة ينزل منها البطل بـ ↓ (الحواف والقمة، مو القاعدة ولا الأرض)
         const ground = this.physics.add.staticGroup();
-        const solid = (x0, x1, y0, y1) =>
-            ground.add(this.add.rectangle((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0).setVisible(false));
+        const solid = (x0, x1, y0, y1, passable = false) => {
+            const r = this.add.rectangle((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0).setVisible(false);
+            r.passable = passable;
+            ground.add(r);
+        };
         solid(0, MOUNTAIN.groundEnd, H - 48, H);
         for (const [x0, x1] of MOUNTAIN.base) solid(x0, x1, MOUNTAIN.baseY, H);
-        for (const [x0, x1, y] of MOUNTAIN.ledges) solid(x0, x1, y, y + MOUNTAIN.thick);
+        for (const [x0, x1, y] of MOUNTAIN.ledges) solid(x0, x1, y, y + MOUNTAIN.thick, true);
         const sm = MOUNTAIN.summit;
-        solid(sm.x0, sm.x1, sm.y, sm.y + MOUNTAIN.thick);
+        solid(sm.x0, sm.x1, sm.y, sm.y + MOUNTAIN.thick, true);
 
         this.buildVillage(H);
 
@@ -583,7 +602,7 @@ class GameScene extends Phaser.Scene {
 
         // بعد ما الفيزياء تحرّك المستطيل، الرسمة تلحقه (postupdate = آخر شي في كل فريم)
         this.events.on('postupdate', () => { this.syncHero(); this.followHeroY(); });
-        this.physics.add.collider(this.player, ground);
+        this.physics.add.collider(this.player, ground, null, this.shouldCollide, this);
         this.followHero();
 
         // واجهة — setScrollFactor(0) يثبّتها على الشاشة لما الكاميرا تتحرك
@@ -607,7 +626,7 @@ class GameScene extends Phaser.Scene {
 
         // تلميح الأزرار — 22px
         this.add.text(W - 12, H - 12,
-            'الأسهم ← → للمشي   مسافة للقفز   E للكلام', {
+            'الأسهم ← → للمشي   مسافة للقفز   ↓ للنزول   E للكلام', {
             fontFamily: 'Tajawal',
             fontSize: '22px',
             color: '#1a1a1a',
@@ -693,7 +712,10 @@ class GameScene extends Phaser.Scene {
         const body = this.player.body;
         if (body.blocked.down) this.standY = this.player.y + this.player.height / 2;
         const groundTop = this.scale.height - 48;
-        const target = Math.min(0, (this.standY || groundTop) - groundTop);
+        const stand  = this.standY || groundTop;
+        // فوق الجبل (أعلى من أرض القرية): ترفع زيادة MOUNTAIN_LIFT
+        const lift   = stand < groundTop ? MOUNTAIN_LIFT : 0;
+        const target = Math.min(0, stand - groundTop - lift);
         for (const cam of [this.bgCam, this.worldCam]) {
             cam.scrollY += (target - cam.scrollY) * 0.08;
         }
@@ -2219,8 +2241,37 @@ class GameScene extends Phaser.Scene {
             .setFlipX(this.heroFacing < 0)
             .setPosition(this.player.x, this.player.y + this.player.height / 2);
 
-        // الصحن فوق الراس بمسافة بكسلين رسم
-        this.dishImg.setPosition(this.player.x, this.player.y - this.player.height / 2 - 2 * PX);
+        // الصحن ماسكه بيديه قدامه: على مستوى اليد (صف ١١ من الرسمة)، ناحية الاتجاه اللي يطالعه
+        const top = this.player.y - this.player.height / 2;
+        this.dishImg
+            .setPosition(this.player.x + this.heroFacing * 4 * PX, top + 13 * PX)
+            .setFlipX(this.heroFacing < 0);
+    }
+
+    // طاح في فتحة؟ (حفرة القاعدة أو فتحة الحافة ٢)
+    // يعني: آخر مكان وقف فيه بمستوى الفتحة أو أعلى، ونصه فوق الفتحة، ونزل تحت مستواها
+    // (القفز لفوق من تحت الفتحة ما ينحسب، لأن آخر مكان وقف فيه تحتها)
+    fellInHole() {
+        if (this.player.y > this.scale.height + 100) return true;   // نزل برا الشاشة
+        const bottom = this.player.y + this.player.height / 2;
+        const x = this.player.x;
+        return MOUNTAIN.holes.some(([x0, x1, y]) =>
+            x > x0 + 6 && x < x1 - 6
+            && this.standY !== undefined && this.standY <= y
+            && bottom > y + 12);
+    }
+
+    // واقف على حافة ينزل منها بـ ↓؟ (الحواف والقمة، مو القاعدة ولا أرض القرية)
+    onPassableLedge(bottom) {
+        const x = this.player.x;
+        const ledges = [...MOUNTAIN.ledges,
+            [MOUNTAIN.summit.x0, MOUNTAIN.summit.x1, MOUNTAIN.summit.y]];
+        return ledges.some(([x0, x1, y]) => Math.abs(bottom - y) < 2 && x > x0 - 14 && x < x1 + 14);
+    }
+
+    // الحافة اللي ينزل منها البطل ما تصده لين يعدّيها
+    shouldCollide(player, obj) {
+        return !(this.dropping && obj.passable && Math.abs(obj.body.top - this.dropFromY) < 2);
     }
 
     update() {
@@ -2235,16 +2286,17 @@ class GameScene extends Phaser.Scene {
             return;
         }
 
-        // الطيحة (مؤقت لين تنبني نقطة الحفظ): يرجع لأول الجبل لو:
-        //   - طاح في حفرة القاعدة ونزل برا الشاشة، أو
-        //   - طاح من حافة ونزل على حافة تحتها (نزل أكثر من 40 عن آخر مكان وقف فيه)
-        const bottom = this.player.y + this.player.height / 2;
-        const fellOff  = this.player.y > this.scale.height + 100;
-        const droppedDown = body.blocked.down && this.standY !== undefined && bottom > this.standY + 40;
-        if (fellOff || droppedDown) {
+        // الطيحة (مؤقت لين تنبني نقطة الحفظ): بس لو طاح في فتحة ← يرجع لأول الجبل
+        // النزول المقصود (↓، أو المشي من آخر حافة) ما ينحسب طيحة
+        if (this.fellInHole()) {
             body.reset(MOUNTAIN.foot, this.scale.height - 48 - this.player.height / 2);
-            this.standY = this.scale.height - 48;
+            this.standY   = this.scale.height - 48;
+            this.dropping = false;
         }
+
+        // النزول المقصود: خلص لما يعدّي الحافة اللي نزل منها
+        const bottom = this.player.y + this.player.height / 2;
+        if (this.dropping && bottom > this.dropFromY + MOUNTAIN.thick + 3) this.dropping = false;
 
         // وقت الطبخ: البطل واقف، والأزرار للطبخ بس
         if (this.cooking) {
@@ -2259,6 +2311,13 @@ class GameScene extends Phaser.Scene {
 
         if (Phaser.Input.Keyboard.JustDown(space) && body.blocked.down) {
             body.setVelocityY(-440);
+        }
+
+        // ↓ على حافة (مو القاعدة ولا أرض القرية): ينزل للي تحتها
+        if (Phaser.Input.Keyboard.JustDown(this.cursors.down) && body.blocked.down
+            && this.onPassableLedge(bottom)) {
+            this.dropping  = true;
+            this.dropFromY = bottom;
         }
 
         const near = this.nearestNpc();
