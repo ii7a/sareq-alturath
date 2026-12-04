@@ -275,7 +275,81 @@ const PEOPLE = {
         ],
         pal: { K: 0x1B1B1B, P: 0xF3EEE6, S: SKIN, G: 0x1F7A45, C: 0x7a4e2d },
     },
+
+    // ===== أهل مدخل القرية (مشهد البداية) — بدون مهمات =====
+    // الشيخ: رجل كبير بلحية بيضا، ثوب بني غامق، وعصا بيده
+    elder: {
+        rows: [
+            '..KKKK....',
+            '.KCCCCK...',     // طاقية
+            '.KSSSSK...',
+            '.KSSKSK...',
+            '.KBBBBK...',     // اللحية البيضا
+            '..KBBK....',
+            '.KMMMMK...',
+            'KMMMMMMKK.',
+            'KMMMMMMSA.',     // اليد ماسكة العصا
+            'KMMMMMMKA.',
+            'KMMMMMMKA.',
+            'KMMMMMMKA.',
+            'KMMMMMMKA.',
+            'KMMMMMMKA.',
+            'KMMMMMMKA.',
+            'KKKKKKKKA.',
+            '.KK..KK.A.',
+        ],
+        pal: { K: 0x1B1B1B, C: 0xF3EEE6, S: SKIN, B: 0xdedede, M: 0x5b4636, A: 0x7a4e2d },
+    },
+    // المرأة: غطاء راس غامق ولبس طويل فاتح (عكس الجدة والخبّازة)
+    woman: {
+        rows: [
+            '..KKKK..',
+            '.KVVVVK.',
+            'KVSSSSVK',
+            'KVSSKSVK',
+            'KVSSSSVK',
+            'KVVSSVVK',
+            'KVVVVVVK',
+            'KDVVVVDK',
+            'KDDDDDDK',
+            'KDDDDDSK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KDDDDDDK',
+            'KKKKKKKK',
+        ],
+        pal: { K: 0x1B1B1B, V: 0x1F7A45, S: SKIN, D: 0xE3B02A },
+    },
+    // الشاب: بدون طاقية، شعر أسود، ثوب أزرق فاتح وحزام أحمر
+    youth: {
+        rows: [
+            '..KKKK..',
+            '.KHHHHK.',      // الشعر
+            '.KHSSSK.',
+            '.KSSKSK.',
+            '.KSSSSK.',
+            '..KSSK..',
+            '.KJJJJK.',
+            'KJJJJJJK',
+            'KJJJJJJK',
+            'KJJJJSJK',
+            'KRRRRRRK',      // الحزام
+            'KJJJJJJK',
+            'KJJJJJJK',
+            'KJJJJJJK',
+            'KJJJJJJK',
+            'KKKKKKKK',
+            '.KK..KK.',
+        ],
+        pal: { K: 0x1B1B1B, H: 0x2a2a2a, S: SKIN, J: 0x7fa7c9, R: 0xC0272D },
+    },
 };
+
+// أهل مدخل القرية: مجموعة وحدة، كلامهم مشهد البداية والنهاية بس (بدون مهمات)
+const ENTRANCE_KEYS = ['elder', 'woman', 'youth'];
 
 // يرسم رسمة بكسل في Texture عشان نستخدمها كصورة (Image) — gray: نسخة رمادية
 function makePersonTexture(scene, key, rows, pal, gray) {
@@ -385,6 +459,20 @@ class GameScene extends Phaser.Scene {
         this.addNpc('baker',      980);
         this.addNpc('woodcutter', 2010);   // رجلين: بين كومة الحطب والنار
         this.addNpc('grandma',    2200);   // آخر القرية يمين، قدام بيتها
+        // مدخل القرية: ٣ أشخاص متجمعين يتكلمون، قريب من مكان بداية البطل
+        // الشيخ يطالع يمين، والمرأة والشاب يطالعون يسار (ناحيته)
+        this.addNpc('elder', 177);
+        this.addNpc('woman', 204, true);
+        this.addNpc('youth', 231, true);
+        // الثلاثة مجموعة وحدة: تلميح "كلام [E]" واحد فوق المرأة (اللي بالنص)
+        this.entrance = this.npcs.filter(n => ENTRANCE_KEYS.includes(n.key));
+        const middle  = this.entrance.find(n => n.key === 'woman');
+        for (const n of this.entrance) {
+            if (n !== middle) { n.tooltip.destroy(); n.tooltip = middle.tooltip; }
+        }
+        this.introSceneDone = false;   // صارت true بعد مشهد البداية
+        this.outroReady     = false;   // صارت true بعد ما يخلص الطبخ (finishCooking)
+        this.outroDone      = false;   // صارت true بعد مشهد النهاية
 
         // لوحة اسم فوق كل محل — الاسم من dialogues.json
         for (const key of ['attar', 'butcher', 'baker', 'woodcutter']) {
@@ -471,6 +559,40 @@ class GameScene extends Phaser.Scene {
         this.input.keyboard.on('keydown-N', () => {
             this.patternGfx.setVisible(!this.patternGfx.visible);
         });
+
+        // === زر تجربة مؤقت: O يشغّل مشهد النهاية الحين (بعدين يشتغل بعد الطبخ) ===
+        this.input.keyboard.on('keydown-O', () => {
+            if (this.dialogueOpen) return;
+            this.playOutroScene();
+        });
+    }
+
+    // مشاهد مدخل القرية — كل سطر في intro_scene وoutro_scene فيه speaker
+    // الثلاثة يُحسبون انكلّموا مع بعض، فالتلميح يختفي عنهم كلهم
+    setEntranceTalked(talked) {
+        for (const n of this.entrance) n.talked = talked;
+        this.entrance[0].tooltip.setVisible(false);
+    }
+
+    playIntroScene() {
+        this.setEntranceTalked(true);
+        this.openLines(this.dialogues.intro_scene, null, () => {
+            this.introSceneDone = true;
+        });
+    }
+
+    playOutroScene() {
+        this.setEntranceTalked(true);
+        this.openLines(this.dialogues.outro_scene, null, () => {
+            this.outroDone = true;
+        });
+    }
+
+    // تنادى لما يخلص الطبخ عند الجدة: "كلام [E]" يرجع فوق الثلاثة
+    // (الطبخ للحين ما انبنى — بعدين تنادى من آخر خطوة طبخ)
+    finishCooking() {
+        this.outroReady = true;
+        this.setEntranceTalked(false);
     }
 
     // نص تلميح صغير فوق الأشياء (كلام [E] / خذ [E])
@@ -1090,7 +1212,8 @@ class GameScene extends Phaser.Scene {
     // يضيف شخص في القرية: رسمة بكسل قاعها على الأرض، بنسختين:
     //   رمادية تحت، وملوّنة فوقها شفافيتها = درجة المجموعة الثانية (تبان شوي شوي)
     // sprite = مستطيل مخفي بنفس حجم الرسمة — مرجع للمسافة ومكان التلميح والسهم
-    addNpc(key, x) {
+    // faceLeft (اختياري): الشخص يطالع يسار بدل يمين
+    addNpc(key, x, faceLeft = false) {
         const groundTop = this.scale.height - 48;
         const { rows, pal } = PEOPLE[key];
         const w = rows[0].length * PX, h = rows.length * PX;
@@ -1098,9 +1221,10 @@ class GameScene extends Phaser.Scene {
         makePersonTexture(this, 'npc_' + key + '_color', rows, pal, false);
 
         const left = Math.round((x - w / 2) / PX) * PX;   // على شبكة البكسل
-        this.add.image(left, groundTop, 'npc_' + key + '_gray').setOrigin(0, 1).setDepth(1);
+        this.add.image(left, groundTop, 'npc_' + key + '_gray')
+            .setOrigin(0, 1).setDepth(1).setFlipX(faceLeft);
         const colorImg = this.add.image(left, groundTop, 'npc_' + key + '_color')
-            .setOrigin(0, 1).setDepth(1).setAlpha(this.groupMix[1]);
+            .setOrigin(0, 1).setDepth(1).setFlipX(faceLeft).setAlpha(this.groupMix[1]);
         this.npcColorImages = this.npcColorImages || [];
         this.npcColorImages.push(colorImg);
 
@@ -1139,11 +1263,17 @@ class GameScene extends Phaser.Scene {
                     this.returnMsg.setVisible(false);
                     this.grandmaArrow.setVisible(false);
                     this.showPot();
-                    // بعدين: هنا تبدأ لعبة الحش ثم الطبخ
+                    // بعدين: هنا تبدأ لعبة الحش ثم الطبخ، وآخرها this.finishCooking()
                 });
             } else {
                 this.openDialogue('grandma', 'waiting');
             }
+            return;
+        }
+        // أهل مدخل القرية: مشهد البداية مرة، ومشهد النهاية مرة بعد الطبخ، وغيرها ما فيه كلام
+        if (ENTRANCE_KEYS.includes(npcKey)) {
+            if (!this.introSceneDone)                 this.playIntroScene();
+            else if (this.outroReady && !this.outroDone) this.playOutroScene();
             return;
         }
         // باقي الناس: نفس الطريقة للأربعة
@@ -1171,19 +1301,23 @@ class GameScene extends Phaser.Scene {
     // stateKey: أي مجموعة كلام (idle, request, waiting, thanks, intro, return)
     // onDone: (اختياري) يشتغل لما ينسكر الحوار
     openDialogue(npcKey, stateKey, onDone) {
-        const npc          = this.dialogues[npcKey];
-        this.dialogueLines = npc[stateKey];
-        this.dialogueDone  = onDone || null;
-        this.dialogueOpen  = true;
-        this.dialogueNpc   = npcKey;
-        this.dialogueLine  = 0;
-
         // هذا الشخص انكلّم — تلميحه ما يرجع
         const who = this.npcs.find(n => n.key === npcKey);
         if (who) {
             who.talked = true;
             who.tooltip.setVisible(false);
         }
+        this.openLines(this.dialogues[npcKey][stateKey], npcKey, onDone);
+    }
+
+    // يفتح مربع الحوار على أي قائمة سطور
+    // npcKey: المتكلم الافتراضي للسطور اللي ما فيها speaker (null لو كلها فيها)
+    openLines(lines, npcKey, onDone) {
+        this.dialogueLines = lines;
+        this.dialogueDone  = onDone || null;
+        this.dialogueOpen  = true;
+        this.dialogueNpc   = npcKey;
+        this.dialogueLine  = 0;
 
         this.showDialogueLine();
 
@@ -1336,9 +1470,9 @@ class GameScene extends Phaser.Scene {
         const item = this.nearestPickableItem();
 
         // "كلام [E]" فوق أي شخص قريب ما انكلّم للحين
-        for (const npc of this.npcs) {
-            npc.tooltip.setVisible(npc === near && !npc.talked && !item);
-        }
+        // (نخفي الكل أول، لأن الثلاثة اللي عند المدخل يتشاركون تلميح واحد)
+        for (const npc of this.npcs) npc.tooltip.setVisible(false);
+        if (near && !near.talked && !item) near.tooltip.setVisible(true);
 
         // "خذ [E]" فوق الغرض لو صاحبه طلبه
         if (item) {
