@@ -638,6 +638,18 @@ class GameScene extends Phaser.Scene {
             padding: { x: 8, y: 6 },
         }).setOrigin(0.5, 0).setScrollFactor(0);
 
+        // سطر المهمة تحت العنوان: نفس الستايل بس أصغر. يطلع بعد حوار البداية،
+        // ويختفي بعد أول كلام مع الجدة (messages.mission)
+        this.missionText = this.add.text(W / 2, this.titleText.y + this.titleText.height + 4,
+            this.dialogues.messages.mission, {
+            fontFamily: 'Tajawal',
+            fontSize: '17px',
+            color: '#1a1a1a',
+            rtl: true,
+            backgroundColor: 'rgba(243,238,230,0.8)',
+            padding: { x: 8, y: 6 },
+        }).setOrigin(0.5, 0).setScrollFactor(0).setVisible(false);
+
         // تلميح الأزرار — 22px
         this.add.text(W - 12, H - 12,
             'الأسهم ← → للمشي   مسافة للقفز   ↓ للنزول   E للكلام', {
@@ -1305,6 +1317,8 @@ class GameScene extends Phaser.Scene {
         this.setEntranceTalked(true);
         this.openLines(this.dialogues.intro_scene, null, () => {
             this.introSceneDone = true;
+            // سطر المهمة — بس لو ما كلّم الجدة للحين
+            if (!this.questStarted) this.missionText.setVisible(true);
         });
     }
 
@@ -2113,6 +2127,7 @@ class GameScene extends Phaser.Scene {
             if (!this.questStarted) {
                 this.openDialogue('grandma', 'intro', () => {
                     this.questStarted = true;
+                    this.missionText.setVisible(false);   // سطر المهمة يختفي بعد أول كلام مع الجدة
                     this.showIngredientList();
                 });
             } else if (this.allCollected) {
