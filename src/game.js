@@ -351,6 +351,44 @@ const PEOPLE = {
 // أهل مدخل القرية: مجموعة وحدة، كلامهم مشهد البداية والنهاية بس (بدون مهمات)
 const ENTRANCE_KEYS = ['elder', 'woman', 'youth'];
 
+// ===== الجبل القصير (آخر القرية يمين) =====
+// جبل واحد متصل: قاعدته عريضة، ويضيق لفوق، وقمته مسطح صغير فيه بيت الجدة والجدة والقدر
+// الجبل نفسه رسمة (ما يصد)، واللي يصد بس: الحواف المحفورة في وجهه (ledges) والقاعدة
+// كل الأرقام بكسل شاشة، مضاعفات 3
+//
+// الطريق متعرّج (كل حافة عكس اللي تحتها):
+//   الحافة ١ (القاعدة، 324): تمشي يمين، فيها فتحة (حفرة لين تحت)
+//   الحافة ٢ (246):          تقفز لها من آخر الحافة ١ (يمين)، وتمشي يسار، فيها فتحة
+//   الحافة ٣ (168):          تقفز لها من أول الحافة ٢ (يسار)، وتمشي يمين
+//   القمة (90):              تقفز لها من آخر الحافة ٣ (يمين)
+// كل حافة أعلى بـ 78: البطل (66) + سماكة الحافة (9) يتسع تحت الحافة اللي فوقه،
+// والقفزة توصل 138. الفتحات 54 وبس في أماكن ما فوقها حافة (عشان يقدر يقفز)
+const TOP_SPACE = 400;      // كم العالم يمتد فوق الشاشة (للجبل)
+const MOUNTAIN = {
+    groundEnd: 2430,        // الأرض العادية تخلص هنا، وتبدأ قاعدة الجبل
+    foot: 2385,             // يرجع هنا اللي يطيح (مؤقت لين نقطة الحفظ)
+    thick: 9,               // سماكة الحافة
+    // القاعدة: صخر صلب من 324 لين تحت، وفيها حفرة (2550-2604)
+    base: [[2430, 2550], [2604, 3600]],
+    baseY: 324,
+    // الحواف: [من x، لين x، رأسها y]
+    ledges: [
+        [2640, 3165, 246], [3219, 3300, 246],   // الحافة ٢ — الفتحة 3165-3219
+        [2760, 3165, 168],                      // الحافة ٣
+    ],
+    summit: { x0: 2730, x1: 3060, y: 90 },      // القمة
+    // حد الجبل من فوق (يسار ← يمين): نقاط [x, y] والخط بينها مستقيم
+    outline: [
+        [2385, 402], [2430, 324], [2490, 280], [2580, 210], [2670, 140], [2730, 90],
+        [3060, 90], [3240, 190], [3450, 300], [3510, 324], [3600, 324],
+    ],
+    worldW: 3600,
+};
+
+// فوق القمة (من اليسار): مكان البطل وقت الطبخ، القدر، الجدة، بيت الجدة
+const GRANDMA_X       = 2895;
+const GRANDMA_HOUSE_X = 997;   // بوحدة بكسل رسم (2991 شاشة)، عرضه 44
+
 // صحن المحشوش: صحن جص أبيض، وفوقه قطع لحم بني وشحم فاتح
 const DISH = {
     rows: [
@@ -364,9 +402,9 @@ const DISH = {
     pal: { K: 0x1B1B1B, m: 0x7a3f22, F: 0xe8d2a8, w: 0xF3EEE6 },
 };
 
-// القدر: نصه بوحدة بكسل رسم (719 × 3 = 2157 على الشاشة)
-// بين مكان البطل وقت الطبخ (يساره، 2094) والجدة (يمينه، 2235) بمسافة واضحة
-const POT_CX = 719;
+// القدر: نصه بوحدة بكسل رسم (939 × 3 = 2817 على الشاشة)، وقاعه على سطح القمة
+// بين مكان البطل وقت الطبخ (يساره، 2754) والجدة (يمينه، 2895) بمسافة واضحة
+const POT_CX = 939;
 
 // يرسم رسمة بكسل في Texture عشان نستخدمها كصورة (Image) — gray: نسخة رمادية
 function makePersonTexture(scene, key, rows, pal, gray) {
@@ -429,9 +467,12 @@ class GameScene extends Phaser.Scene {
         this.dialogueNpc  = null;
 
         // العالم أعرض من الشاشة — الكاميرا تمشي مع البطل
-        const WORLD_W = 2400;
+        // العالم يمتد فوق الشاشة (TOP_SPACE) عشان الجبل، والكاميرا تطلع مع البطل
+        const WORLD_W = MOUNTAIN.worldW;
         this.worldW = WORLD_W;
-        this.physics.world.setBounds(0, 0, WORLD_W, H);
+        this.physics.world.setBounds(0, -TOP_SPACE, WORLD_W, H + TOP_SPACE);
+        // ما فيه حد تحت: اللي يطيح بين الصخور ينزل برا الشاشة
+        this.physics.world.setBoundsCollision(true, true, true, false);
         this.setupCameras(W, H, WORLD_W);
 
         // رجوع الألوان بالمجموعات: groupMix[n] من 0 (رمادي) إلى 1 (لونها الكامل)
@@ -442,10 +483,17 @@ class GameScene extends Phaser.Scene {
         // الطبيعة بالبكسل: سما، شمس، سحب، جبال فيفا، أرض خضرا، تراب، نخل (مجموعة ٠)
         this.createNature(W, H);
 
-        // الأرض للفيزياء بس (مخفية) — شكلها ينرسم في createNature
-        const ground = this.add.rectangle(WORLD_W / 2, H - 24, WORLD_W, 48, 0x000000)
-            .setVisible(false);
-        this.physics.add.existing(ground, true);
+        // اللي يصد البطل (مخفي، للفيزياء بس) — شكله ينرسم في createNature:
+        // الأرض العادية لين أول الجبل، وقاعدة الجبل (من 324 لين تحت، وفيها الحفرة)،
+        // والحواف المحفورة في وجه الجبل، والقمة. الجبل نفسه رسمة ما تصد
+        const ground = this.physics.add.staticGroup();
+        const solid = (x0, x1, y0, y1) =>
+            ground.add(this.add.rectangle((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0).setVisible(false));
+        solid(0, MOUNTAIN.groundEnd, H - 48, H);
+        for (const [x0, x1] of MOUNTAIN.base) solid(x0, x1, MOUNTAIN.baseY, H);
+        for (const [x0, x1, y] of MOUNTAIN.ledges) solid(x0, x1, y, y + MOUNTAIN.thick);
+        const sm = MOUNTAIN.summit;
+        solid(sm.x0, sm.x1, sm.y, sm.y + MOUNTAIN.thick);
 
         this.buildVillage(H);
 
@@ -474,7 +522,7 @@ class GameScene extends Phaser.Scene {
         this.addNpc('butcher',    772);
         this.addNpc('baker',      980);
         this.addNpc('woodcutter', 2010);   // رجلين: بين كومة الحطب والنار
-        this.addNpc('grandma',    2235);   // آخر القرية يمين، قدام بيتها (مزحوحة يمين عشان القدر يتسع)
+        this.addNpc('grandma', GRANDMA_X, false, MOUNTAIN.summit.y);   // فوق قمة الجبل، قدام بيتها
         // مدخل القرية: ٣ أشخاص متجمعين يتكلمون، قريب من مكان بداية البطل
         // الشيخ يطالع يمين، والمرأة والشاب يطالعون يسار (ناحيته)
         this.addNpc('elder', 177);
@@ -534,7 +582,7 @@ class GameScene extends Phaser.Scene {
         this.walkTime   = 0;     // يحسب الوقت عشان نبدّل رسمتين المشي
 
         // بعد ما الفيزياء تحرّك المستطيل، الرسمة تلحقه (postupdate = آخر شي في كل فريم)
-        this.events.on('postupdate', () => this.syncHero());
+        this.events.on('postupdate', () => { this.syncHero(); this.followHeroY(); });
         this.physics.add.collider(this.player, ground);
         this.followHero();
 
@@ -606,9 +654,9 @@ class GameScene extends Phaser.Scene {
     //   uiCam    = الواجهة الثابتة (البطارية، القائمة، مربع الحوار...) — ما تتكبّر
     setupCameras(W, H, worldW) {
         this.bgCam = this.cameras.main;
-        this.bgCam.setBounds(0, 0, worldW, H);
+        this.bgCam.setBounds(0, -TOP_SPACE, worldW, H + TOP_SPACE);
         this.bgCam.setBackgroundColor(COLORS.gray);
-        this.worldCam = this.cameras.add(0, 0, W, H).setBounds(0, 0, worldW, H);
+        this.worldCam = this.cameras.add(0, 0, W, H).setBounds(0, -TOP_SPACE, worldW, H + TOP_SPACE);
         this.uiCam    = this.cameras.add(0, 0, W, H);
 
         // كل شي ينضاف للمشهد يتوزع على كاميرته (قبل الرسم في نفس الفريم)
@@ -630,9 +678,25 @@ class GameScene extends Phaser.Scene {
     }
 
     // كاميرا الخلفية والعالم يلحقون البطل بنفس الطريقة (عشان السحب والجبال تتحرك صح)
+    // يمين ويسار: startFollow. فوق وتحت: followHeroY (الـ 0 هنا = startFollow ما يحرّكها لفوق)
     followHero() {
-        this.bgCam.startFollow(this.player, true, 0.1, 0.1);
-        this.worldCam.startFollow(this.player, true, 0.1, 0.1);
+        this.cameraFollowing = true;
+        this.bgCam.startFollow(this.player, true, 0.1, 0);
+        this.worldCam.startFollow(this.player, true, 0.1, 0);
+    }
+
+    // الكاميرا فوق وتحت: تلحق آخر مكان وقف عليه البطل (مو كل قفزة)، فالصخرة اللي واقف
+    // عليها تطلع على الشاشة بنفس مكان أرض القرية. على أرض القرية = 0 (زي قبل الجبل)
+    // لو طاح بين الصخور، الكاميرا ما تنزل معه
+    followHeroY() {
+        if (!this.cameraFollowing) return;   // وقت الطبخ الكاميرا تتحرك لحالها
+        const body = this.player.body;
+        if (body.blocked.down) this.standY = this.player.y + this.player.height / 2;
+        const groundTop = this.scale.height - 48;
+        const target = Math.min(0, (this.standY || groundTop) - groundTop);
+        for (const cam of [this.bgCam, this.worldCam]) {
+            cam.scrollY += (target - cam.scrollY) * 0.08;
+        }
     }
 
     // ===== لعبة الطبخ =====
@@ -643,12 +707,12 @@ class GameScene extends Phaser.Scene {
         this.cooking     = false;   // true = اللاعب عند القدر، والبطل ما يتحرك
         this.cookStep    = 0;       // رقم الخطوة الحالية (١ إلى ٤)
         this.cookPhase   = null;    // 'play' = اللاعب يلعب الخطوة، 'result' = ننتظر
-        this.potX        = POT_CX * PX;   // نص القدر (2157)
-        this.heroCookX   = 2094;          // مكان البطل وقت الطبخ: يسار القدر، يطالع يمين (بعد نار رجال الحطب اللي تخلص 2076)
+        this.potX        = POT_CX * PX;   // نص القدر (2817)
+        this.heroCookX   = 2754;          // مكان البطل وقت الطبخ: يسار القدر فوق القمة، يطالع يمين
 
         // تلميح "اطبخ [E]" فوق القدر (فوق الغطا لو انحط)
         this.potTooltip = this.makeTooltip(c.potHint)
-            .setPosition(this.potX, (this.scale.height - 48) - 25 * PX - 6);
+            .setPosition(this.potX, MOUNTAIN.summit.y - 25 * PX - 6);
 
         // "الخطوة ١ من ٤" — فوق بالنص، مكان عنوان القرية
         this.stepText = this.add.text(W / 2, 12, '', {
@@ -742,6 +806,7 @@ class GameScene extends Phaser.Scene {
     nearPot() {
         return this.returned && !this.cooking && !this.cookingComplete
             && Math.abs(this.player.x - this.potX) < 50
+            && Math.abs(this.player.y + this.player.height / 2 - MOUNTAIN.summit.y) < 6   // فوق القمة، مو الحافة اللي تحتها
             && this.player.body.blocked.down;
     }
 
@@ -762,9 +827,10 @@ class GameScene extends Phaser.Scene {
         this.player.body.reset(this.heroCookX, this.player.y);
         this.heroFacing = 1;
 
-        // الكاميرا على نص المسافة بين البطل (2094) والجدة (2235) = القدر تقريباً
-        // y مضبوطة عشان القدر يبان فوق مربع الحوار
-        const fx = 2163, fy = 336, ms = 700;
+        // الكاميرا على نص المسافة بين البطل (2754) والجدة (2895) = القدر تقريباً
+        // y مضبوطة عشان القدر يبان فوق مربع الحوار (66 فوق سطح القمة، زي قبل فوق الأرض)
+        const fx = 2826, fy = MOUNTAIN.summit.y - 66, ms = 700;
+        this.cameraFollowing = false;
         for (const cam of [this.bgCam, this.worldCam]) {
             cam.stopFollow();
             cam.pan(fx, fy, ms, 'Sine.easeInOut');
@@ -836,8 +902,8 @@ class GameScene extends Phaser.Scene {
         this.worldCam.zoomTo(1, 700, 'Sine.easeInOut');
 
         const cx = this.potX;
-        const cy = (this.scale.height - 48) - 15 * PX;   // نص القدر تقريباً
-        const maxR = 2400;                               // يوصل لأول القرية (x = 0) وزيادة
+        const cy = MOUNTAIN.summit.y - 15 * PX;          // نص القدر تقريباً (فوق القمة)
+        const maxR = 3000;                               // يوصل لأول القرية (x = 0) وزيادة
 
         // النقوش تطلع بس داخل الدايرة (قناع يكبر مع الموجة)
         const maskShape = this.make.graphics({ add: false });
@@ -1383,6 +1449,7 @@ class GameScene extends Phaser.Scene {
             land:      layer(-6.5, 0),
             palms:     layer(-6,   1),
             ground:    layer(-5,   1),
+            rocks:     layer(-5,   1),   // صخور الجبل القصير
         };
         this.drawNature();
     }
@@ -1446,7 +1513,8 @@ class GameScene extends Phaser.Scene {
         const mt = n.mountains;
         mt.clear();
         const mtFill = col(hexInt('#6f9c8e')), mtTop = col(hexInt('#8fb8a9'));
-        for (let x = 0; x < 430; x++) {
+        // العرض يغطي العالم كله مع الجبل القصير: (3924 - 800) × 0.3 + 800 = 1737 ← 600 عمود
+        for (let x = 0; x < 600; x++) {
             const yy = ry(Math.floor(96 + Math.sin(x * 0.035 + 1) * 10 + Math.sin(x * 0.011) * 8));
             px(mt, mtFill, x, yy, 1, hz - yy + 1);
             px(mt, mtTop,  x, yy, 1, 1);
@@ -1457,7 +1525,8 @@ class GameScene extends Phaser.Scene {
         hl.clear();
         const hlFill = col(hexInt('#3f8a4a')), hlTop = col(hexInt('#5aa35a'));
         const hlBottom = ry(118 + 4);
-        for (let x = 0; x < 590; x++) {
+        // (3924 - 800) × 0.6 + 800 = 2675 ← 900 عمود
+        for (let x = 0; x < 900; x++) {
             const yy = ry(Math.floor(108 + Math.sin(x * 0.05 + 0.4) * 5 + Math.sin(x * 0.02 + 2) * 4));
             px(hl, hlFill, x, yy, 1, hlBottom - yy + 1);
             px(hl, hlTop,  x, yy, 1, 1);
@@ -1471,12 +1540,13 @@ class GameScene extends Phaser.Scene {
             const y1 = ry(118 + i * 7), y2 = ry(125 + i * 7);
             px(ld, col(hexInt(hex)), 0, y1, COLS, y2 - y1);
         });
-        px(ld, col(hexInt('#d2b07a')), 0, ry(146), COLS, G - ry(146));
+        // شريط التراب الفاتح نازل لين تحت الشاشة: يبان من بين الصخور لما الكاميرا تطلع
+        px(ld, col(hexInt('#d2b07a')), 0, ry(146), COLS, ROWS - ry(146));
 
         // --- التراب: ٤ شرايط (كل وحدة ٤ صفوف بدل ٨)، وخط أسود فوق، ونقط عشوائية ثابتة ---
         const gr = n.ground;
         gr.clear();
-        const worldCols = this.worldW / PX;
+        const worldCols = MOUNTAIN.groundEnd / PX;   // التراب لين أول الجبل بس
         ['#c8a26a', '#b89058', '#a7804a', '#96713f'].forEach((hex, i) => {
             px(gr, col(hexInt(hex)), 0, G + i * 4, worldCols, 4);
         });
@@ -1514,6 +1584,120 @@ class GameScene extends Phaser.Scene {
         };
         // المرجع فيه نخلتين (42 و36)، عندنا ٦ بين البيوت بالتناوب
         [48, 205, 388, 540, 712, 792].forEach((x, i) => palm(x, G, i % 2 ? 36 : 42));
+
+        // --- الجبل القصير: جبل واحد متصل، يضيق لفوق، وقمته مسطح ---
+        // صخر بني ورمادي بطبقات، وشقوق، وشجيرات خضرا، وحده بخط أسود.
+        // والحواف المحفورة في وجهه (اللي يمشي عليها البطل) أفتح، وتحتها ظل
+        this.drawMountain(n.rocks, col, ROWS);
+    }
+
+    // حد الجبل من فوق عند x (بكسل شاشة) — خط مستقيم بين نقاط MOUNTAIN.outline
+    mountainTopAt(x) {
+        const pts = MOUNTAIN.outline;
+        if (x <= pts[0][0]) return pts[0][1];
+        for (let i = 1; i < pts.length; i++) {
+            const [x1, y1] = pts[i];
+            if (x <= x1) {
+                const [x0, y0] = pts[i - 1];
+                return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+            }
+        }
+        return pts[pts.length - 1][1];
+    }
+
+    drawMountain(g, col, ROWS) {
+        g.clear();
+        const K      = col(COLORS.black);
+        const brown  = col(hexInt('#8a6e52'));
+        const brownL = col(hexInt('#a08262'));
+        const gray   = col(hexInt('#8e8b85'));
+        const grayD  = col(hexInt('#6f6c67'));
+        const crack  = col(hexInt('#4e3d2f'));
+        const ledgeL = col(hexInt('#c2ab8a'));   // رأس الحافة (فاتح)
+        const ledgeM = col(hexInt('#a88f6e'));
+        const shadow = col(hexInt('#5e4a38'));
+        const pitC   = col(hexInt('#2b2118'));
+        const leaf   = col(hexInt('#3f8a4a')), leafD = col(hexInt('#2a6236'));
+        const rnd    = seededRandom(11);
+
+        // رأس الجبل لكل عمود (بوحدة بكسل رسم)
+        const xa = Math.floor(MOUNTAIN.outline[0][0] / PX);
+        const xb = MOUNTAIN.worldW / PX;
+        const tops = [];
+        for (let x = xa; x < xb; x++) tops.push(Math.round(this.mountainTopAt(x * PX + 1.5) / PX));
+        const minTop = Math.min(...tops);
+
+        // الجسم: صف صف. كل صف من أول عمود لآخر عمود الجبل فيه. لونه حسب الطبقة
+        const bands = [brown, brown, gray, brownL, gray, grayD];
+        for (let y = minTop; y < ROWS; y++) {
+            let l = -1, r = -1;
+            for (let i = 0; i < tops.length; i++) {
+                if (tops[i] <= y) { if (l < 0) l = i; r = i; }
+            }
+            if (l < 0) continue;
+            px(g, bands[Math.floor(y / 4) % bands.length], xa + l, y, r - l + 1, 1);
+        }
+
+        // الخط الأسود على حد الجبل: كل عمود من رأسه لين رأس جيرانه (يسد الدرج في المنحدر)
+        tops.forEach((t, i) => {
+            const nb = Math.max(tops[i - 1] ?? t, tops[i + 1] ?? t);
+            px(g, K, xa + i, t, 1, Math.max(1, nb - t + 1));
+        });
+
+        // شقوق: خطوط مايلة قصيرة غامقة (أماكن ثابتة)
+        for (let k = 0; k < 45; k++) {
+            const i = Math.floor(rnd() * tops.length);
+            const y = tops[i] + 4 + Math.floor(rnd() * (ROWS - tops[i] - 6));
+            const len = 2 + Math.floor(rnd() * 4);
+            const dir = rnd() < 0.5 ? -1 : 1;
+            for (let s = 0; s < len; s++) px(g, crack, xa + i + s * dir, y + s, 1, 1);
+        }
+
+        // الحفرة في القاعدة: غامقة لين تحت، وحوافها بخط أسود
+        const b = MOUNTAIN.base;
+        for (let k = 0; k + 1 < b.length; k++) {
+            const p0 = b[k][1] / PX, p1 = b[k + 1][0] / PX, yb = MOUNTAIN.baseY / PX;
+            px(g, K, p0, yb, p1 - p0, ROWS - yb);
+            px(g, pitC, p0 + 1, yb + 1, p1 - p0 - 2, ROWS - yb - 1);
+        }
+
+        // الحواف المحفورة: خط أسود حواليها، رأس فاتح، وظل تحتها
+        const th = MOUNTAIN.thick / PX;   // 3
+        const ledge = (x0, x1, y) => {
+            const a0 = x0 / PX, a1 = x1 / PX, yu = y / PX;
+            px(g, K,      a0 - 1, yu - 1, a1 - a0 + 2, th + 2);
+            px(g, ledgeL, a0,     yu,     a1 - a0,     1);
+            px(g, ledgeM, a0,     yu + 1, a1 - a0,     th - 1);
+            px(g, shadow, a0,     yu + th + 1, a1 - a0, 2);
+        };
+        for (const [x0, x1] of MOUNTAIN.base) ledge(x0, x1, MOUNTAIN.baseY);
+        for (const [x0, x1, y] of MOUNTAIN.ledges) ledge(x0, x1, y);
+        const sm = MOUNTAIN.summit;
+        ledge(sm.x0, sm.x1, sm.y);
+
+        // شجيرات خضرا صغيرة: على حد الجبل، وعلى وجهه
+        const bush = (x, y) => {
+            px(g, K,     x - 2, y - 2, 5, 3);
+            px(g, K,     x - 3, y - 1, 7, 2);
+            px(g, leaf,  x - 1, y - 2, 3, 1);
+            px(g, leaf,  x - 2, y - 1, 5, 1);
+            px(g, leafD, x - 2, y,     5, 1);
+        };
+        // ما تنحط فوق القمة (مكان البيت) ولا فوق الحواف
+        const onWalk = (xs) => xs >= sm.x0 - 6 && xs <= sm.x1 + 6;
+        for (let k = 0; k < 14; k++) {
+            const i = 4 + Math.floor(rnd() * (tops.length - 8));
+            if (onWalk((xa + i) * PX)) continue;
+            bush(xa + i, tops[i]);
+        }
+        // على الوجه: بعيد عن الحواف (عشان ما تغطي مكان المشي)
+        const ledgeYs = [MOUNTAIN.baseY, ...MOUNTAIN.ledges.map(l => l[2]), sm.y].map(y => y / PX);
+        for (let k = 0; k < 10; k++) {
+            const i = Math.floor(rnd() * tops.length);
+            const y = tops[i] + 8 + Math.floor(rnd() * (ROWS - tops[i] - 12));
+            if (ledgeYs.some(ly => y > ly - 4 && y < ly + 8)) continue;
+            bush(xa + i, y);
+        }
     }
 
     // ===================== البيوت (بكسل) =====================
@@ -1533,7 +1717,8 @@ class GameScene extends Phaser.Scene {
             [496, 40, 50],   // مزحوح شوي يمين عشان الكشك يتسع بينه وبين اللي قبله
             [563, 30, 46],
             [633, 34, 54],
-            [757, 44, 50],
+            // بيت الجدة: فوق قمة الجبل (القاع = سطح القمة)
+            [GRANDMA_HOUSE_X, 44, 50, MOUNTAIN.summit.y / PX],
         ];
         this.villageGfx = this.add.graphics();
         this.patternGfx = this.add.graphics().setVisible(false);   // النقوش: مخفية لين نهاية الطبخ
@@ -1544,13 +1729,14 @@ class GameScene extends Phaser.Scene {
     // يرسم البيوت بدرجة لون المجموعات الحالية (يتعاد رسمه مع رجوع الألوان)
     drawVillage() {
         const g   = this.villageGfx;
-        const y0  = (this.scale.height - 48) / PX;   // 134
+        const ground = (this.scale.height - 48) / PX;   // 134
         const m1  = this.groupMix[1];                // الأبواب والشبابيك
         const m3  = this.groupMix[3];                // حواف البيوت (الشرفات)
         const doorColors = [COLORS.blue, COLORS.red, COLORS.green, COLORS.blue];
         g.clear();
 
-        this.houses.forEach(([cx, w, h], i) => {
+        this.houses.forEach(([cx, w, h, base], i) => {
+            const y0  = base ?? ground;               // قاع البيت (بيت الجدة فوق الجبل)
             const x0  = cx - w / 2;
             const top = y0 - h;
             const roof = mixColor(COLORS.plaster, lightNaqsh(i + 1), m3);
@@ -1596,11 +1782,12 @@ class GameScene extends Phaser.Scene {
     // تنرسم مرة وحدة ملونة، وتنخفى/تنظهر كلها مع بعض
     drawPatterns() {
         const g  = this.patternGfx;
-        const y0 = (this.scale.height - 48) / PX;
+        const ground = (this.scale.height - 48) / PX;
         g.clear();
         let c = 0;   // عدّاد الألوان عشان تتناوب
 
-        this.houses.forEach(([cx, w, h]) => {
+        this.houses.forEach(([cx, w, h, base]) => {
+            const y0  = base ?? ground;
             const x0  = cx - w / 2;
             const top = y0 - h;
 
@@ -1778,8 +1965,9 @@ class GameScene extends Phaser.Scene {
     //   رمادية تحت، وملوّنة فوقها شفافيتها = درجة المجموعة الثانية (تبان شوي شوي)
     // sprite = مستطيل مخفي بنفس حجم الرسمة — مرجع للمسافة ومكان التلميح والسهم
     // faceLeft (اختياري): الشخص يطالع يسار بدل يمين
-    addNpc(key, x, faceLeft = false) {
-        const groundTop = this.scale.height - 48;
+    // baseY (اختياري): وين يوقف (الجدة فوق قمة الجبل). الافتراضي = أرض القرية
+    addNpc(key, x, faceLeft = false, baseY = this.scale.height - 48) {
+        const groundTop = baseY;
         const { rows, pal } = PEOPLE[key];
         const w = rows[0].length * PX, h = rows.length * PX;
         makePersonTexture(this, 'npc_' + key + '_gray',  rows, pal, true);
@@ -1941,12 +2129,12 @@ class GameScene extends Phaser.Scene {
     }
 
     // القدر بالبكسل: قدر فخار على ٣ حجار وتحته نار. ألوان الفخار والنار من المرجع
-    // مكانه: بين مكان البطل وقت الطبخ (يسار) والجدة (يمين، x = 2235)، بوحدة بكسل رسم
+    // مكانه: فوق القمة، بين مكان البطل وقت الطبخ (يسار) والجدة (يمين)، بوحدة بكسل رسم
     // fire: حجم النار من 0 (طافية) إلى 1 (كاملة). lid: عليه غطا ولا لا
     drawPot(fire = 1, lid = false) {
         const g   = this.potGraphics;
-        const G   = (this.scale.height - 48) / PX;   // 134
-        const cx  = POT_CX;                          // 2157 بكسل شاشة
+        const G   = MOUNTAIN.summit.y / PX;          // 30 = سطح القمة
+        const cx  = POT_CX;                          // 2817 بكسل شاشة
         const K   = COLORS.black;
         const clay      = hexInt('#b5653a');         // فخار (جرار المرجع)
         const clayDark  = hexInt('#8f4a28');
@@ -2045,6 +2233,17 @@ class GameScene extends Phaser.Scene {
                 this.advanceDialogue();
             }
             return;
+        }
+
+        // الطيحة (مؤقت لين تنبني نقطة الحفظ): يرجع لأول الجبل لو:
+        //   - طاح في حفرة القاعدة ونزل برا الشاشة، أو
+        //   - طاح من حافة ونزل على حافة تحتها (نزل أكثر من 40 عن آخر مكان وقف فيه)
+        const bottom = this.player.y + this.player.height / 2;
+        const fellOff  = this.player.y > this.scale.height + 100;
+        const droppedDown = body.blocked.down && this.standY !== undefined && bottom > this.standY + 40;
+        if (fellOff || droppedDown) {
+            body.reset(MOUNTAIN.foot, this.scale.height - 48 - this.player.height / 2);
+            this.standY = this.scale.height - 48;
         }
 
         // وقت الطبخ: البطل واقف، والأزرار للطبخ بس
