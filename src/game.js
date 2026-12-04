@@ -415,8 +415,7 @@ class GameScene extends Phaser.Scene {
         const WORLD_W = 2400;
         this.worldW = WORLD_W;
         this.physics.world.setBounds(0, 0, WORLD_W, H);
-        this.cameras.main.setBounds(0, 0, WORLD_W, H);
-        this.cameras.main.setBackgroundColor(COLORS.gray);
+        this.setupCameras(W, H, WORLD_W);
 
         // رجوع الألوان بالمجموعات: groupMix[n] من 0 (رمادي) إلى 1 (لونها الكامل)
         // كل شي يتلوّن يتسجل في tintables: { obj, from, to, group }
@@ -516,7 +515,7 @@ class GameScene extends Phaser.Scene {
         // بعد ما الفيزياء تحرّك المستطيل، الرسمة تلحقه (postupdate = آخر شي في كل فريم)
         this.events.on('postupdate', () => this.syncHero());
         this.physics.add.collider(this.player, ground);
-        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+        this.followHero();
 
         // واجهة — setScrollFactor(0) يثبّتها على الشاشة لما الكاميرا تتحرك
         this.add.text(12, 12, 'البطارية ١٪', {
@@ -528,7 +527,7 @@ class GameScene extends Phaser.Scene {
             padding: { x: 6, y: 3 },
         }).setOrigin(0, 0).setScrollFactor(0);
 
-        this.add.text(W / 2, 12, 'القرية الرمادية', {
+        this.titleText = this.add.text(W / 2, 12, 'القرية الرمادية', {
             fontFamily: 'Tajawal',
             fontSize: '22px',
             color: '#1a1a1a',
@@ -560,6 +559,227 @@ class GameScene extends Phaser.Scene {
             this.patternGfx.setVisible(!this.patternGfx.visible);
         });
 
+        // === أزرار تجربة مؤقتة: ١-٤ تعطيك مكوّن كأنك جبته من صاحبه ===
+        // تشتغل حتى قبل الجدة (القائمة تطلع)، وما تشتغل وقت الحوار أو الطبخ
+        // ١ لحم وشحم، ٢ بهارات، ٣ حطب، ٤ خمير (نفس ترتيب القائمة)
+        const testKeys = { ONE: 'butcher', TWO: 'attar', THREE: 'woodcutter', FOUR: 'baker' };
+        for (const [code, owner] of Object.entries(testKeys)) {
+            this.input.keyboard.on('keydown-' + code, () => {
+                if (this.dialogueOpen || this.cooking) return;
+                const q = this.quests[owner];
+                if (q.done) return;
+                q.asked = true;
+                q.done  = true;
+                const item = this.items.find(it => it.key === q.item);   // الغرض ينشال من مكانه
+                if (item && !item.taken) { item.taken = true; item.gfx.setVisible(false); }
+                delete this.inventory[q.item];
+                this.showIngredientList();
+                this.collectIngredient(q.ingredient);
+            });
+        }
+
+        this.createCooking(W);
+    }
+
+    // ===== الكاميرات =====
+    // تكبير الكاميرا في Phaser يكبّر معه الواجهة الثابتة (scrollFactor 0) ويطلّعها برا الشاشة،
+    // فنقسم الرسم على ٣ كاميرات، بالترتيب (اللي بعد ترسم فوق اللي قبل):
+    //   bgCam    = السما والشمس والسحب والجبال والتلال والأرض الخضرا البعيدة — ما تتكبّر
+    //   worldCam = البيوت والناس والقدر والأرض... — هي اللي تتكبّر وقت الطبخ
+    //   uiCam    = الواجهة الثابتة (البطارية، القائمة، مربع الحوار...) — ما تتكبّر
+    setupCameras(W, H, worldW) {
+        this.bgCam = this.cameras.main;
+        this.bgCam.setBounds(0, 0, worldW, H);
+        this.bgCam.setBackgroundColor(COLORS.gray);
+        this.worldCam = this.cameras.add(0, 0, W, H).setBounds(0, 0, worldW, H);
+        this.uiCam    = this.cameras.add(0, 0, W, H);
+
+        // كل شي ينضاف للمشهد يتوزع على كاميرته (قبل الرسم في نفس الفريم)
+        this.events.on('postupdate', () => this.assignCameras());
+    }
+
+    assignCameras() {
+        const bgLayers = this.nature
+            ? Object.values(this.nature).filter(g => g.scrollFactorX !== 1)
+            : [];
+        const cams = { bg: this.bgCam, world: this.worldCam, ui: this.uiCam };
+        for (const obj of this.children.list) {
+            if (obj.camLayer) continue;
+            obj.camLayer = bgLayers.includes(obj) ? 'bg'
+                         : obj.scrollFactorX === 0 ? 'ui'
+                         : 'world';
+            for (const name in cams) if (name !== obj.camLayer) cams[name].ignore(obj);
+        }
+    }
+
+    // كاميرا الخلفية والعالم يلحقون البطل بنفس الطريقة (عشان السحب والجبال تتحرك صح)
+    followHero() {
+        this.bgCam.startFollow(this.player, true, 0.1, 0.1);
+        this.worldCam.startFollow(this.player, true, 0.1, 0.1);
+    }
+
+    // ===== لعبة الطبخ =====
+    // ٤ خطوات (CLAUDE.md). الحين مبنية: البداية + الخطوة ١ (ذوّب الشحم)
+    // الكلام كله في dialogues.json ← cooking
+    createCooking(W) {
+        const c = this.dialogues.cooking;
+        this.cooking     = false;   // true = اللاعب عند القدر، والبطل ما يتحرك
+        this.cookStep    = 0;       // رقم الخطوة الحالية (١ إلى ٤)
+        this.cookPhase   = null;    // 'play' = اللاعب يلعب الخطوة، 'result' = ننتظر
+        this.potX        = 721 * PX;   // نص القدر (نفس cx في drawPot)
+
+        // تلميح "اطبخ [E]" فوق القدر
+        this.potTooltip = this.makeTooltip(c.potHint)
+            .setPosition(this.potX, (this.scale.height - 48) - 17 * PX - 6);
+
+        // "الخطوة ١ من ٤" — فوق بالنص، مكان عنوان القرية
+        this.stepText = this.add.text(W / 2, 12, '', {
+            fontFamily: 'Tajawal',
+            fontSize: '22px',
+            color: '#1a1a1a',
+            rtl: true,
+            backgroundColor: 'rgba(243,238,230,0.9)',
+            padding: { x: 8, y: 6 },
+        }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(15).setVisible(false);
+
+        // شريط الحرارة (الخطوة ١): بالبكسل، ثابت على الشاشة
+        this.heatBarW = 80;                                   // عرض الشريط بوحدة بكسل رسم
+        const barX = Math.round((W - (this.heatBarW + 2) * PX) / 2);
+        this.heatGfx = this.add.graphics({ x: barX, y: 120 })
+            .setScrollFactor(0).setDepth(15).setVisible(false);
+        this.heatHint = this.add.text(W / 2, 120 + 9 * PX, c.melt.hint, {
+            fontFamily: 'Tajawal',
+            fontSize: '16px',
+            color: '#1b1b1b',
+            rtl: true,
+            backgroundColor: 'rgba(243,238,230,0.9)',
+            padding: { x: 8, y: 6 },
+        }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(15).setVisible(false);
+    }
+
+    // البطل جنب القدر؟ (القدر طالع، وما نطبخ الحين)
+    nearPot() {
+        return this.returned && !this.cooking
+            && Math.abs(this.player.x - this.potX) < 45
+            && this.player.body.blocked.down;
+    }
+
+    // ١٢٣ ← ١٢٣ بالأرقام العربية
+    arabicDigits(n) {
+        return String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+    }
+
+    // البداية: الكاميرا تتكبّر على القدر والجدة، والبطل يوقف
+    startCooking() {
+        this.cooking = true;
+        this.potTooltip.setVisible(false);
+        for (const npc of this.npcs) npc.tooltip.setVisible(false);
+        this.titleText.setVisible(false);
+        this.stepText.setVisible(true);
+
+        // نص المسافة بين القدر (2163) والجدة (2200). y مضبوطة عشان القدر يبان فوق مربع الحوار
+        const fx = 2181, fy = 336, ms = 700;
+        for (const cam of [this.bgCam, this.worldCam]) {
+            cam.stopFollow();
+            cam.pan(fx, fy, ms, 'Sine.easeInOut');
+        }
+        this.worldCam.zoomTo(2, ms, 'Sine.easeInOut');
+
+        this.time.delayedCall(ms, () => this.startStep(1));
+    }
+
+    // تنادى بعد كل خطوة ناجحة. الحين الخطوة ١ بس مبنية
+    // مؤقت: بعد الخطوة ١ نطلع من الطبخ، والقدر يقبل "اطبخ [E]" مرة ثانية للتجربة
+    endCooking() {
+        this.cooking   = false;
+        this.cookPhase = null;
+        this.stepText.setVisible(false);
+        this.titleText.setVisible(true);
+        this.heatGfx.setVisible(false);
+        this.heatHint.setVisible(false);
+        this.worldCam.zoomTo(1, 700, 'Sine.easeInOut');
+        this.followHero();
+    }
+
+    // يبدأ خطوة: "الخطوة n من ٤" + الجدة تقول الخطوة، وبعدها اللعب
+    startStep(n) {
+        this.cookStep = n;
+        this.stepText.setText(
+            this.dialogues.cooking.stepLabel.replace('{n}', this.arabicDigits(n)));
+        const key = ['melt'][n - 1];
+        this.openLines(this.dialogues.cooking[key].say, 'grandma', () => this.playStep());
+    }
+
+    // يبدأ (أو يعيد) اللعب في الخطوة الحالية — الغلط يرجع هنا بس، مو من البداية
+    playStep() {
+        this.cookPhase = 'play';
+        if (this.cookStep === 1) {
+            this.heat     = 0;
+            this.holding  = false;
+            this.eArmed   = false;   // لازم يفك E أول (الضغطة اللي سكّرت الحوار ما تنحسب)
+            this.drawHeatBar();
+            this.heatGfx.setVisible(true);
+            this.heatHint.setVisible(true);
+        }
+    }
+
+    // غلط: الجدة تقول السبب، وبعدها نعيد نفس الخطوة
+    failStep(lines) {
+        this.cookPhase = 'result';
+        this.openLines(lines, 'grandma', () => this.playStep());
+    }
+
+    // الخطوة ١: المنطقة الخضرا = الشحم ذاب. قبلها = لسا، وبعدها = احترق
+    static HEAT_MIN = 0.6;
+    static HEAT_MAX = 0.78;
+
+    updateCooking() {
+        if (this.cookPhase !== 'play') return;
+        if (this.cookStep === 1) this.updateMelt();
+    }
+
+    // ١. ذوّب الشحم: E باستمرار يرفع الحرارة، وتفكه في الأخضر
+    updateMelt() {
+        const e = this.eKey;
+        if (!this.eArmed) {
+            if (!e.isDown) this.eArmed = true;
+            return;
+        }
+        const melt = this.dialogues.cooking.melt;
+        if (e.isDown) {
+            this.holding = true;
+            this.heat = Math.min(1, this.heat + 0.4 * this.game.loop.delta / 1000);   // ٢.٥ ثانية للآخر
+            this.drawHeatBar();
+            if (this.heat >= 1) this.failStep(melt.burnt);
+        } else if (this.holding) {
+            this.holding = false;
+            if (this.heat < GameScene.HEAT_MIN)      this.failStep(melt.tooEarly);
+            else if (this.heat > GameScene.HEAT_MAX) this.failStep(melt.burnt);
+            else {
+                // نجحت الخطوة ١ — الخطوة ٢ ما انبنت للحين
+                this.cookPhase = 'result';
+                this.time.delayedCall(800, () => this.endCooking());
+            }
+        }
+    }
+
+    // الشريط: إطار أسود، وجوّاه جص، والمنطقة الخضرا، والحرارة تعبّي من اليسار
+    // (أصفر ← أحمر كل ما زادت)، وعلامة سودا عند الحرارة الحالية
+    drawHeatBar() {
+        const g  = this.heatGfx;
+        const bw = this.heatBarW;
+        g.clear();
+        px(g, COLORS.black,   0, 1, bw + 2, 7);                       // الإطار
+        px(g, COLORS.plaster, 1, 2, bw, 5);
+        const z0 = Math.round(GameScene.HEAT_MIN * bw);
+        const z1 = Math.round(GameScene.HEAT_MAX * bw);
+        px(g, COLORS.green, 1 + z0, 2, z1 - z0, 5);                   // المنطقة الخضرا
+        const fill = Math.round(this.heat * bw);
+        if (fill > 0) {
+            px(g, mixColor(COLORS.yellow, COLORS.red, this.heat), 1, 3, fill, 3);   // الحرارة (الصفوف اللي بالنص)
+        }
+        const mx = Math.min(bw, Math.max(1, fill));
+        px(g, COLORS.black, mx, 0, 2, 9);                             // العلامة
     }
 
     // مشاهد مدخل القرية — كل سطر في intro_scene وoutro_scene فيه speaker
@@ -1457,6 +1677,13 @@ class GameScene extends Phaser.Scene {
             return;
         }
 
+        // وقت الطبخ: البطل واقف، والأزرار للطبخ بس
+        if (this.cooking) {
+            body.setVelocityX(0);
+            this.updateCooking();
+            return;
+        }
+
         if (left.isDown)       { body.setVelocityX(-200); }
         else if (right.isDown) { body.setVelocityX(200);  }
         else                   { body.setVelocityX(0);    }
@@ -1470,8 +1697,12 @@ class GameScene extends Phaser.Scene {
 
         // "كلام [E]" فوق أي شخص قريب ما انكلّم للحين
         // (نخفي الكل أول، لأن الثلاثة اللي عند المدخل يتشاركون تلميح واحد)
+        // "اطبخ [E]" فوق القدر — له الأولوية على كلام الجدة اللي جنبه
+        const pot = !item && this.nearPot();
+        this.potTooltip.setVisible(pot);
+
         for (const npc of this.npcs) npc.tooltip.setVisible(false);
-        if (near && !near.talked && !item) near.tooltip.setVisible(true);
+        if (near && !near.talked && !item && !pot) near.tooltip.setVisible(true);
 
         // "خذ [E]" فوق الغرض لو صاحبه طلبه
         if (item) {
@@ -1483,6 +1714,7 @@ class GameScene extends Phaser.Scene {
         // E: الغرض أول (لو فيه)، بعدين الكلام
         if (Phaser.Input.Keyboard.JustDown(this.eKey)) {
             if (item)      this.pickUp(item);
+            else if (pot)  this.startCooking();
             else if (near) this.talkTo(near.key);
         }
     }
