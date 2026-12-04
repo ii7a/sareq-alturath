@@ -376,6 +376,9 @@ const TOP_SPACE = 500;      // كم العالم يمتد فوق الشاشة (�
 // على الجبل: مكان رجول البطل على الشاشة (الشاشة 450). الحافة اللي فوقه تطلع عند 172 واللي تحته عند 328،
 // وشريط التحكم يبدأ تقريباً عند 398 ومربع الحوار عند 370، فالبطل دايم فوقهم
 const HERO_SCREEN_Y = 250;
+// نقطة الحفظ: العلم على الحافة ٣ قرب آخرها يمين (بعد القمة، فما فوقه شي يغطي "تم الحفظ")
+const CHECKPOINT_X = 3138;
+const FLAG_H = 26;   // طول العمود بالبكسل رسم (78) — أطول من البطل (66) عشان القماش يبان فوق راسه
 const MOUNTAIN = {
     groundEnd: 2430,        // الأرض العادية تخلص هنا، وتبدأ قاعدة الجبل
     foot: 2385,             // يرجع هنا اللي يطيح (مؤقت لين نقطة الحفظ)
@@ -674,6 +677,57 @@ class GameScene extends Phaser.Scene {
         }
 
         this.createCooking(W);
+        this.createCheckpoint();
+    }
+
+    // ===== نقطة الحفظ =====
+    // علم أحمر صغير بالبكسل على الحافة ٣ (قرب آخرها يمين، ما فوقه القمة). لما يلمسه البطل:
+    // يرفرف، ويطلع فوقه "تم الحفظ" لثانية، وأي طيحة بعدها ترجعه له مو لأول الجبل
+    createCheckpoint() {
+        const [, , y] = MOUNTAIN.ledges[2];          // الحافة ٣ (y = 168)
+        this.checkpoint = { x: CHECKPOINT_X, y, reached: false };
+        this.flagGfx = this.add.graphics({ x: CHECKPOINT_X, y }).setDepth(3);
+        this.drawFlag(0);
+        this.savedText = this.add.text(CHECKPOINT_X, y - (FLAG_H + 3) * PX, this.dialogues.messages.saved, {
+            fontFamily: 'Tajawal',
+            fontSize: '18px',
+            color: '#ffffff',
+            rtl: true,
+            backgroundColor: 'rgba(27,27,27,0.75)',
+            padding: { x: 6, y: 6 },
+        }).setOrigin(0.5, 1).setDepth(15).setVisible(false);
+    }
+
+    // يرسم العلم: frame 0 = مفرود، 1 و 2 = يرفرف. أصل الرسمة = تحت العمود (على الحافة)
+    drawFlag(frame) {
+        const g = this.flagGfx;
+        g.clear();
+        const K = COLORS.black, R = COLORS.red, P = 0x7a4e2d;
+        const T = -FLAG_H;                           // راس العمود
+        px(g, K, -1, T, 3, FLAG_H);                  // العمود بخط أسود
+        px(g, P,  0, T + 1, 1, FLAG_H - 1);
+        // القماش: ٦ عرض × ٤ طول، والرفرفة تحرّك أعمدته فوق وتحت
+        const wave = [[0, 0, 0, 0, 0, 0], [0, 0, 1, 1, 0, 0], [0, 1, 1, 0, -1, -1]][frame];
+        for (let i = 0; i < 6; i++) {
+            px(g, K, 1 + i, T + wave[i], 1, 6);
+        }
+        px(g, K, 7, T + wave[5], 1, 6);
+        for (let i = 0; i < 6; i++) px(g, R, 1 + i, T + 1 + wave[i], 1, 4);
+    }
+
+    // كل فريم: لمس العلم أول مرة ← حفظ
+    updateCheckpoint(feet) {
+        const cp = this.checkpoint;
+        if (cp.reached) return;
+        if (Math.abs(this.player.x - cp.x) < 6 * PX && Math.abs(feet - cp.y) < 2) {
+            cp.reached = true;
+            let f = 0;
+            this.time.addEvent({ delay: 120, repeat: 7,
+                callback: () => this.drawFlag((++f % 2) + 1) });
+            this.time.delayedCall(120 * 9, () => this.drawFlag(0));
+            this.savedText.setVisible(true);
+            this.time.delayedCall(1000, () => this.savedText.setVisible(false));
+        }
     }
 
     // ===== الكاميرات =====
@@ -2312,15 +2366,20 @@ class GameScene extends Phaser.Scene {
 
         // الطيحة (مؤقت لين تنبني نقطة الحفظ): بس لو طاح في فتحة ← يرجع لأول الجبل
         // النزول المقصود (↓، أو المشي من آخر حافة) ما ينحسب طيحة
+        // يرجع لنقطة الحفظ لو لمسها، ولا لأول الجبل
         if (this.fellInHole()) {
-            body.reset(MOUNTAIN.foot, this.scale.height - 48 - this.player.height / 2);
-            this.standY   = this.scale.height - 48;
+            const cp = this.checkpoint;
+            const [rx, ry] = cp.reached ? [cp.x, cp.y] : [MOUNTAIN.foot, this.scale.height - 48];
+            body.reset(rx, ry - this.player.height / 2);
+            this.standY   = ry;
             this.dropping = false;
         }
 
         // النزول المقصود: خلص لما يعدّي الحافة اللي نزل منها
         const bottom = this.player.y + this.player.height / 2;
         if (this.dropping && bottom > this.dropFromY + MOUNTAIN.thick + 3) this.dropping = false;
+
+        this.updateCheckpoint(bottom);
 
         // وقت الطبخ: البطل واقف، والأزرار للطبخ بس
         if (this.cooking) {
