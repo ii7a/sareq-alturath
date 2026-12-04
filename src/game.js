@@ -660,7 +660,10 @@ class GameScene extends Phaser.Scene {
         // === أزرار تجربة مؤقتة: ١-٤ تعطيك مكوّن كأنك جبته من صاحبه ===
         // تشتغل حتى قبل الجدة (القائمة تطلع)، وما تشتغل وقت الحوار أو الطبخ
         // ١ لحم وشحم، ٢ بهارات، ٣ حطب، ٤ خمير (نفس ترتيب القائمة)
-        const testKeys = { ONE: 'butcher', TWO: 'attar', THREE: 'woodcutter', FOUR: 'baker' };
+        // تشتغل بس لو الرابط فيه ?test (مثلاً localhost:3000/?test)، وبدونه ما تسوي شي
+        // (أزرار الجرار ١-٥ في الطبخ منفصلة وتشتغل دايم)
+        const testMode = new URLSearchParams(window.location.search).has('test');
+        const testKeys = testMode ? { ONE: 'butcher', TWO: 'attar', THREE: 'woodcutter', FOUR: 'baker' } : {};
         for (const [code, owner] of Object.entries(testKeys)) {
             this.input.keyboard.on('keydown-' + code, () => {
                 if (this.dialogueOpen || this.cooking) return;
