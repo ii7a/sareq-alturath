@@ -560,11 +560,6 @@ class GameScene extends Phaser.Scene {
             this.patternGfx.setVisible(!this.patternGfx.visible);
         });
 
-        // === زر تجربة مؤقت: O يشغّل مشهد النهاية الحين (بعدين يشتغل بعد الطبخ) ===
-        this.input.keyboard.on('keydown-O', () => {
-            if (this.dialogueOpen) return;
-            this.playOutroScene();
-        });
     }
 
     // مشاهد مدخل القرية — كل سطر في intro_scene وoutro_scene فيه speaker
@@ -578,6 +573,8 @@ class GameScene extends Phaser.Scene {
         this.setEntranceTalked(true);
         this.openLines(this.dialogues.intro_scene, null, () => {
             this.introSceneDone = true;
+            // لو اللاعب ما كلمهم إلا بعد ما خلّص كل شي: النهاية تنتظره، فالتلميح يرجع
+            if (this.outroReady) this.setEntranceTalked(false);
         });
     }
 
@@ -589,7 +586,7 @@ class GameScene extends Phaser.Scene {
     }
 
     // تنادى لما يخلص الطبخ عند الجدة: "كلام [E]" يرجع فوق الثلاثة
-    // (الطبخ للحين ما انبنى — بعدين تنادى من آخر خطوة طبخ)
+    // (الطبخ للحين ما انبنى — مؤقتاً تنادى بعد كلام الجدة return، وبعدين من آخر خطوة طبخ)
     finishCooking() {
         this.outroReady = true;
         this.setEntranceTalked(false);
@@ -1263,7 +1260,9 @@ class GameScene extends Phaser.Scene {
                     this.returnMsg.setVisible(false);
                     this.grandmaArrow.setVisible(false);
                     this.showPot();
-                    // بعدين: هنا تبدأ لعبة الحش ثم الطبخ، وآخرها this.finishCooking()
+                    // مؤقت لين ينبني الطبخ: مشهد النهاية يصير جاهز هنا على طول
+                    // بعدين: هنا تبدأ لعبة الحش ثم الطبخ، وننقل finishCooking لآخر خطوة طبخ
+                    this.finishCooking();
                 });
             } else {
                 this.openDialogue('grandma', 'waiting');
