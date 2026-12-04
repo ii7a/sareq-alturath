@@ -619,7 +619,7 @@ class GameScene extends Phaser.Scene {
     }
 
     // ===== لعبة الطبخ =====
-    // ٤ خطوات (CLAUDE.md). الحين مبنية: البداية + الخطوة ١ (ذوّب الشحم)
+    // ٤ خطوات (CLAUDE.md). الحين مبنية: البداية + الخطوة ١ (ذوّب الشحم) + الخطوة ٢ (قلّب)
     // الكلام كله في dialogues.json ← cooking
     createCooking(W) {
         const c = this.dialogues.cooking;
@@ -655,6 +655,23 @@ class GameScene extends Phaser.Scene {
             backgroundColor: 'rgba(243,238,230,0.9)',
             padding: { x: 8, y: 6 },
         }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(15).setVisible(false);
+
+        // الخطوة ٢ (التقليب): ١٠ مربعات للتقليبات، وتحتها شريط الوقت — نفس مكان شريط الحرارة
+        this.stirGfx = this.add.graphics({ x: barX, y: 120 })
+            .setScrollFactor(0).setDepth(15).setVisible(false);
+        this.stirHint = this.add.text(W / 2, 120 + 15 * PX, c.stir.hint, {
+            fontFamily: 'Tajawal',
+            fontSize: '16px',
+            color: '#1b1b1b',
+            rtl: true,
+            backgroundColor: 'rgba(243,238,230,0.9)',
+            padding: { x: 8, y: 6 },
+        }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(15).setVisible(false);
+    }
+
+    // يخفي أدوات كل الخطوات (الشريط، المربعات، التلميحات)
+    hideStepUi() {
+        for (const o of [this.heatGfx, this.heatHint, this.stirGfx, this.stirHint]) o.setVisible(false);
     }
 
     // البطل جنب القدر؟ (القدر طالع، وما نطبخ الحين)
@@ -688,26 +705,39 @@ class GameScene extends Phaser.Scene {
         this.time.delayedCall(ms, () => this.startStep(1));
     }
 
-    // تنادى بعد كل خطوة ناجحة. الحين الخطوة ١ بس مبنية
-    // مؤقت: بعد الخطوة ١ نطلع من الطبخ، والقدر يقبل "اطبخ [E]" مرة ثانية للتجربة
+    // نطلع من الطبخ: الكاميرا ترجع والبطل يتحرك
+    // مؤقت: تنادى بعد آخر خطوة مبنية، والقدر يقبل "اطبخ [E]" مرة ثانية للتجربة
     endCooking() {
         this.cooking   = false;
         this.cookPhase = null;
         this.stepText.setVisible(false);
         this.titleText.setVisible(true);
-        this.heatGfx.setVisible(false);
-        this.heatHint.setVisible(false);
+        this.hideStepUi();
         this.worldCam.zoomTo(1, 700, 'Sine.easeInOut');
         this.followHero();
     }
 
+    // الخطوات بالترتيب — مفتاح كل وحدة في dialogues.json ← cooking
+    // الخطوة ٣ و٤ تنضاف هنا لما تنبني
+    static COOK_STEPS = ['melt', 'stir'];
+
     // يبدأ خطوة: "الخطوة n من ٤" + الجدة تقول الخطوة، وبعدها اللعب
     startStep(n) {
         this.cookStep = n;
+        this.hideStepUi();
         this.stepText.setText(
             this.dialogues.cooking.stepLabel.replace('{n}', this.arabicDigits(n)));
-        const key = ['melt'][n - 1];
+        const key = GameScene.COOK_STEPS[n - 1];
         this.openLines(this.dialogues.cooking[key].say, 'grandma', () => this.playStep());
+    }
+
+    // نجحت الخطوة: وقفة قصيرة، وبعدها الخطوة اللي بعدها على طول (الكاميرا تظل مكبّرة)
+    stepSucceeded() {
+        this.cookPhase = 'result';
+        this.time.delayedCall(800, () => {
+            if (this.cookStep < GameScene.COOK_STEPS.length) this.startStep(this.cookStep + 1);
+            else this.endCooking();   // مؤقت: لين تنبني باقي الخطوات
+        });
     }
 
     // يبدأ (أو يعيد) اللعب في الخطوة الحالية — الغلط يرجع هنا بس، مو من البداية
@@ -720,6 +750,16 @@ class GameScene extends Phaser.Scene {
             this.drawHeatBar();
             this.heatGfx.setVisible(true);
             this.heatHint.setVisible(true);
+        } else if (this.cookStep === 2) {
+            this.stirs     = 0;
+            this.lastStir  = null;                     // آخر سهم انضغط: 'L' أو 'R'
+            this.stirTime  = GameScene.STIR_TIME;      // الوقت الباقي (ملي ثانية)
+            // ننسى أي سهم انضغط وقت الحوار عشان ما ينحسب
+            Phaser.Input.Keyboard.JustDown(this.cursors.left);
+            Phaser.Input.Keyboard.JustDown(this.cursors.right);
+            this.drawStir();
+            this.stirGfx.setVisible(true);
+            this.stirHint.setVisible(true);
         }
     }
 
@@ -733,9 +773,50 @@ class GameScene extends Phaser.Scene {
     static HEAT_MIN = 0.6;
     static HEAT_MAX = 0.78;
 
+    // الخطوة ٢: كم تقليبة، وكم وقت (٦ ثواني)
+    static STIR_COUNT = 10;
+    static STIR_TIME  = 6000;
+
     updateCooking() {
         if (this.cookPhase !== 'play') return;
         if (this.cookStep === 1) this.updateMelt();
+        if (this.cookStep === 2) this.updateStir();
+    }
+
+    // ٢. حط اللحم وقلّب: يمين ويسار بالتناوب ١٠ مرات قبل ما يخلص الوقت
+    // نفس السهم مرتين ورا بعض ما ينحسب (لازم يتناوب)
+    updateStir() {
+        const { left, right } = this.cursors;
+        let dir = null;
+        if (Phaser.Input.Keyboard.JustDown(left))  dir = 'L';
+        if (Phaser.Input.Keyboard.JustDown(right)) dir = 'R';
+        if (dir && dir !== this.lastStir) {
+            this.lastStir = dir;
+            this.stirs++;
+        }
+
+        this.stirTime -= this.game.loop.delta;
+        this.drawStir();
+
+        if (this.stirs >= GameScene.STIR_COUNT) this.stepSucceeded();
+        else if (this.stirTime <= 0)             this.failStep(this.dialogues.cooking.stir.stuck);
+    }
+
+    // ١٠ مربعات (تتعبّى أصفر مع كل تقليبة)، وتحتها شريط الوقت (ينقص، ويحمرّ آخره)
+    drawStir() {
+        const g  = this.stirGfx;
+        const bw = this.heatBarW;   // نفس عرض شريط الحرارة (80)
+        g.clear();
+        for (let i = 0; i < GameScene.STIR_COUNT; i++) {
+            const x = 2 + i * 8;    // كل مربع 6، وبينهم 2 ← 78 عرض
+            px(g, COLORS.black, x, 0, 6, 6);
+            px(g, i < this.stirs ? COLORS.yellow : COLORS.plaster, x + 1, 1, 4, 4);
+        }
+        const left = Math.max(0, this.stirTime / GameScene.STIR_TIME);
+        px(g, COLORS.black,   0, 8, bw + 2, 5);
+        px(g, COLORS.plaster, 1, 9, bw, 3);
+        const fill = Math.round(left * bw);
+        if (fill > 0) px(g, mixColor(COLORS.red, COLORS.green, left), 1, 9, fill, 3);
     }
 
     // ١. ذوّب الشحم: E باستمرار يرفع الحرارة، وتفكه في الأخضر
@@ -755,11 +836,7 @@ class GameScene extends Phaser.Scene {
             this.holding = false;
             if (this.heat < GameScene.HEAT_MIN)      this.failStep(melt.tooEarly);
             else if (this.heat > GameScene.HEAT_MAX) this.failStep(melt.burnt);
-            else {
-                // نجحت الخطوة ١ — الخطوة ٢ ما انبنت للحين
-                this.cookPhase = 'result';
-                this.time.delayedCall(800, () => this.endCooking());
-            }
+            else this.stepSucceeded();
         }
     }
 
