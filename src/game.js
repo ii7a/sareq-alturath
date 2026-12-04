@@ -351,6 +351,19 @@ const PEOPLE = {
 // أهل مدخل القرية: مجموعة وحدة، كلامهم مشهد البداية والنهاية بس (بدون مهمات)
 const ENTRANCE_KEYS = ['elder', 'woman', 'youth'];
 
+// صحن المحشوش: صحن جص أبيض، وفوقه قطع لحم بني وشحم فاتح
+const DISH = {
+    rows: [
+        '...KKKK...',
+        '..KmmmmK..',
+        '.KmFmmFmK.',
+        'KKKKKKKKKK',
+        'KwwwwwwwwK',
+        '.KKKKKKKK.',
+    ],
+    pal: { K: 0x1B1B1B, m: 0x7a3f22, F: 0xe8d2a8, w: 0xF3EEE6 },
+};
+
 // القدر: نصه بوحدة بكسل رسم (719 × 3 = 2157 على الشاشة)
 // بين مكان البطل وقت الطبخ (يساره، 2094) والجدة (يمينه، 2235) بمسافة واضحة
 const POT_CX = 719;
@@ -513,6 +526,10 @@ class GameScene extends Phaser.Scene {
             makePersonTexture(this, 'hero_' + frame, hero.body.concat([feet]), hero.pal, false);
         }
         this.heroImg    = this.add.image(0, 0, 'hero_stand').setOrigin(0.5, 1).setDepth(4);
+
+        // صحن محشوش صغير فوق راس البطل — يطلع بعد الطبخ
+        makePersonTexture(this, 'dish', DISH.rows, DISH.pal, false);
+        this.dishImg = this.add.image(0, 0, 'dish').setOrigin(0.5, 1).setDepth(5).setVisible(false);
         this.heroFacing = 1;     // 1 = يمين، -1 = يسار
         this.walkTime   = 0;     // يحسب الوقت عشان نبدّل رسمتين المشي
 
@@ -558,10 +575,6 @@ class GameScene extends Phaser.Scene {
         this.cursors = this.input.keyboard.createCursorKeys();
         this.eKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
 
-        // === زر تجربة مؤقت: N يظهر/يخفي النقوش (بعدين تطلع مع موجة الألوان) ===
-        this.input.keyboard.on('keydown-N', () => {
-            this.patternGfx.setVisible(!this.patternGfx.visible);
-        });
 
         // === أزرار تجربة مؤقتة: ١-٤ تعطيك مكوّن كأنك جبته من صاحبه ===
         // تشتغل حتى قبل الجدة (القائمة تطلع)، وما تشتغل وقت الحوار أو الطبخ
@@ -761,8 +774,20 @@ class GameScene extends Phaser.Scene {
         this.time.delayedCall(ms, () => this.startStep(1));
     }
 
-    // نطلع من الطبخ: الكاميرا ترجع والبطل يتحرك
-    // مؤقت: تنادى بعد آخر خطوة مبنية، والقدر يقبل "اطبخ [E]" مرة ثانية للتجربة
+    // يغيّر العنوان اللي فوق بالنص. لو طويل يصغّر الخط لين يتسع بين البطارية (يسار)
+    // وقائمة المكونات (يمين، تبدأ من x = 582) — العنوان بالنص، فنصه يمين = 582 - 400 - 10
+    setTitle(text) {
+        const W    = this.scale.width;
+        const maxW = 2 * (W - 12 - 2 * 100 - 6 - W / 2 - 10);   // 344
+        let size   = 22;
+        this.titleText.setFontSize(size).setText(text);
+        while (this.titleText.width > maxW && size > 14) {
+            size -= 1;
+            this.titleText.setFontSize(size);
+        }
+    }
+
+    // نطلع من الطبخ: الكاميرا ترجع والبطل يتحرك (تنادى في آخر موجة الألوان)
     endCooking() {
         this.cooking   = false;
         this.cookPhase = null;
@@ -774,7 +799,6 @@ class GameScene extends Phaser.Scene {
     }
 
     // الخطوات بالترتيب — مفتاح كل وحدة في dialogues.json ← cooking
-    // الخطوة ٣ و٤ تنضاف هنا لما تنبني
     static COOK_STEPS = ['melt', 'stir', 'spices', 'cover'];
 
     // يبدأ خطوة: "الخطوة n من ٤" + الجدة تقول الخطوة، وبعدها اللعب
@@ -797,12 +821,62 @@ class GameScene extends Phaser.Scene {
         });
     }
 
-    // خلصت الخطوات الأربع. الحين: نظل في الطبخ (الكاميرا مكبّرة والبطل واقف)
-    // بعدين: هنا يجي اللي بعد الطبخ (موجة الألوان والنقوش، و finishCooking)
+    // خلصت الخطوات الأربع: يختفي كل شي حق الطبخ من فوق، والجدة تتكلم، وبعدها موجة الألوان
     cookingFinished() {
-        this.cookingComplete = true;
+        this.cookingComplete = true;    // القدر ما يقبل طبخ مرة ثانية
         this.cookPhase       = 'done';
-        this.fireHint.setVisible(false);
+        this.hideStepUi();
+        this.stepText.setVisible(false);
+        this.openLines(this.dialogues.cooking.finish.say, 'grandma', () => this.colorWave());
+    }
+
+    // موجة الألوان: دايرة تكبر من القدر لين تغطي القرية كلها، والنقوش تطلع وراها
+    // بعدها: العنوان "قرية جازان"، الكاميرا ترجع، البطل يتحرك وفوقه صحن، ومشهد النهاية جاهز
+    colorWave() {
+        this.worldCam.zoomTo(1, 700, 'Sine.easeInOut');
+
+        const cx = this.potX;
+        const cy = (this.scale.height - 48) - 15 * PX;   // نص القدر تقريباً
+        const maxR = 2400;                               // يوصل لأول القرية (x = 0) وزيادة
+
+        // النقوش تطلع بس داخل الدايرة (قناع يكبر مع الموجة)
+        const maskShape = this.make.graphics({ add: false });
+        this.patternGfx.setMask(maskShape.createGeometryMask());
+        this.patternGfx.setVisible(true);
+
+        // الموجة نفسها: حلقة بكسل بألوان النقش، تخف كل ما كبرت
+        const ring = this.add.graphics().setDepth(3);
+
+        this.tweens.addCounter({
+            from: 0,
+            to: 1,
+            duration: 3200,
+            ease: 'Sine.easeIn',
+            onUpdate: (tw) => {
+                const t = tw.getValue();
+                const r = t * maxR;
+                maskShape.clear().fillStyle(0xffffff).fillCircle(cx, cy, r);
+
+                ring.clear().setAlpha(1 - t * 0.7);
+                const ru = r / PX;                              // بوحدة بكسل رسم
+                const n  = Math.max(16, Math.floor(ru * 0.8));  // كم مربع في الحلقة
+                for (let k = 0; k < n; k++) {
+                    const a = (k / n) * Math.PI * 2;
+                    px(ring, NAQSH[k % 4],
+                        Math.round(cx / PX + Math.cos(a) * ru) - 1,
+                        Math.round(cy / PX + Math.sin(a) * ru) - 1, 2, 2);
+                }
+            },
+            onComplete: () => {
+                ring.destroy();
+                this.patternGfx.clearMask(true);   // النقوش كاملة، والقناع ينشال
+                maskShape.destroy();
+                this.setTitle(this.dialogues.cooking.finish.title);
+                this.endCooking();
+                this.dishImg.setVisible(true);
+                this.finishCooking();              // "كلام [E]" فوق الثلاثة عند المدخل
+            },
+        });
     }
 
     // يبدأ (أو يعيد) اللعب في الخطوة الحالية — الغلط يرجع هنا بس، مو من البداية
@@ -1070,8 +1144,6 @@ class GameScene extends Phaser.Scene {
         this.setEntranceTalked(true);
         this.openLines(this.dialogues.intro_scene, null, () => {
             this.introSceneDone = true;
-            // لو اللاعب ما كلمهم إلا بعد ما خلّص كل شي: النهاية تنتظره، فالتلميح يرجع
-            if (this.outroReady) this.setEntranceTalked(false);
         });
     }
 
@@ -1082,8 +1154,7 @@ class GameScene extends Phaser.Scene {
         });
     }
 
-    // تنادى لما يخلص الطبخ عند الجدة: "كلام [E]" يرجع فوق الثلاثة
-    // (الطبخ للحين ما انبنى — مؤقتاً تنادى بعد كلام الجدة return، وبعدين من آخر خطوة طبخ)
+    // تنادى بعد الطبخ وموجة الألوان (من colorWave): "كلام [E]" يرجع فوق الثلاثة
     finishCooking() {
         this.outroReady = true;
         this.setEntranceTalked(false);
@@ -1743,7 +1814,18 @@ class GameScene extends Phaser.Scene {
     }
 
     // وش يقول الشخص الحين — حسب حالة المهمة
+    // الكلام يمشي حسب وين وصلت القصة (مو حسب إذا كلمته قبل)
     talkTo(npcKey) {
+        // بعد الطبخ: كل واحد له كلام جديد، مهما كانت حالته قبل
+        if (this.cookingComplete) {
+            if (ENTRANCE_KEYS.includes(npcKey)) {
+                // الثلاثة: مشهد النهاية على طول (مشهد البداية ما يطلع أبداً بعد الطبخ)
+                if (!this.outroDone) this.playOutroScene();
+            } else {
+                this.openDialogue(npcKey, 'afterCooking');   // الجدة والأربعة
+            }
+            return;
+        }
         if (npcKey === 'grandma') {
             if (!this.questStarted) {
                 this.openDialogue('grandma', 'intro', () => {
@@ -1756,20 +1838,16 @@ class GameScene extends Phaser.Scene {
                     this.returned = true;
                     this.returnMsg.setVisible(false);
                     this.grandmaArrow.setVisible(false);
-                    this.showPot();
-                    // مؤقت لين ينبني الطبخ: مشهد النهاية يصير جاهز هنا على طول
-                    // بعدين: هنا تبدأ لعبة الحش ثم الطبخ، وننقل finishCooking لآخر خطوة طبخ
-                    this.finishCooking();
+                    this.showPot();   // بعدها: "اطبخ [E]" عند القدر
                 });
             } else {
                 this.openDialogue('grandma', 'waiting');
             }
             return;
         }
-        // أهل مدخل القرية: مشهد البداية مرة، ومشهد النهاية مرة بعد الطبخ، وغيرها ما فيه كلام
+        // أهل مدخل القرية قبل الطبخ: مشهد البداية مرة، وبعدها ما فيه كلام
         if (ENTRANCE_KEYS.includes(npcKey)) {
-            if (!this.introSceneDone)                 this.playIntroScene();
-            else if (this.outroReady && !this.outroDone) this.playOutroScene();
+            if (!this.introSceneDone) this.playIntroScene();
             return;
         }
         // باقي الناس: نفس الطريقة للأربعة
@@ -1952,6 +2030,9 @@ class GameScene extends Phaser.Scene {
             .setTexture(frame)
             .setFlipX(this.heroFacing < 0)
             .setPosition(this.player.x, this.player.y + this.player.height / 2);
+
+        // الصحن فوق الراس بمسافة بكسلين رسم
+        this.dishImg.setPosition(this.player.x, this.player.y - this.player.height / 2 - 2 * PX);
     }
 
     update() {
