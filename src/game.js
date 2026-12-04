@@ -667,11 +667,43 @@ class GameScene extends Phaser.Scene {
             backgroundColor: 'rgba(243,238,230,0.9)',
             padding: { x: 8, y: 6 },
         }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(15).setVisible(false);
+
+        this.createSpiceJars(W);
     }
 
     // يخفي أدوات كل الخطوات (الشريط، المربعات، التلميحات)
     hideStepUi() {
         for (const o of [this.heatGfx, this.heatHint, this.stirGfx, this.stirHint]) o.setVisible(false);
+        for (const o of this.spiceUi) o.setVisible(false);
+    }
+
+    // الخطوة ٣ (البهارات): ٥ جرار بالبكسل، فوق كل جرة رقمها وتحتها اسم البهار
+    // الجرة رقم ١ أقصى اليمين (نقرا من اليمين)
+    createSpiceJars(W) {
+        const c = this.dialogues.cooking;
+        this.spiceKeys = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE']
+            .map(k => this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes[k]));
+        this.jarTop = 156;   // رأس الجرار على الشاشة
+        this.jarXs  = [0, 1, 2, 3, 4].map(i => W / 2 + (2 - i) * 129);   // نص كل جرة
+        this.spiceGfx = this.add.graphics().setScrollFactor(0).setDepth(15);
+        const style = (size) => ({
+            fontFamily: 'Tajawal',
+            fontSize: size,
+            color: '#1b1b1b',
+            rtl: true,
+            backgroundColor: 'rgba(243,238,230,0.9)',
+            padding: { x: 6, y: 6 },
+        });
+        this.jarNums  = this.jarXs.map((x, i) =>
+            this.add.text(x, this.jarTop - 6, this.arabicDigits(i + 1), style('18px'))
+                .setOrigin(0.5, 1).setScrollFactor(0).setDepth(16));
+        this.jarNames = this.jarXs.map(x =>
+            this.add.text(x, this.jarTop + 14 * PX + 6, '', style('15px'))
+                .setOrigin(0.5, 0).setScrollFactor(0).setDepth(16));
+        this.spiceHint = this.add.text(W / 2, this.jarTop + 14 * PX + 44, c.spices.hint, style('16px'))
+            .setOrigin(0.5, 0).setScrollFactor(0).setDepth(16);
+        this.spiceUi = [this.spiceGfx, ...this.jarNums, ...this.jarNames, this.spiceHint];
+        for (const o of this.spiceUi) o.setVisible(false);
     }
 
     // البطل جنب القدر؟ (القدر طالع، وما نطبخ الحين)
@@ -719,7 +751,7 @@ class GameScene extends Phaser.Scene {
 
     // الخطوات بالترتيب — مفتاح كل وحدة في dialogues.json ← cooking
     // الخطوة ٣ و٤ تنضاف هنا لما تنبني
-    static COOK_STEPS = ['melt', 'stir'];
+    static COOK_STEPS = ['melt', 'stir', 'spices'];
 
     // يبدأ خطوة: "الخطوة n من ٤" + الجدة تقول الخطوة، وبعدها اللعب
     startStep(n) {
@@ -728,6 +760,7 @@ class GameScene extends Phaser.Scene {
         this.stepText.setText(
             this.dialogues.cooking.stepLabel.replace('{n}', this.arabicDigits(n)));
         const key = GameScene.COOK_STEPS[n - 1];
+        if (n === 3) this.shuffleJars();   // ترتيب الجرار يتلخبط مرة وحدة، والإعادة بنفس الترتيب
         this.openLines(this.dialogues.cooking[key].say, 'grandma', () => this.playStep());
     }
 
@@ -760,7 +793,81 @@ class GameScene extends Phaser.Scene {
             this.drawStir();
             this.stirGfx.setVisible(true);
             this.stirHint.setVisible(true);
+        } else if (this.cookStep === 3) {
+            this.spiceNext = 0;                        // كم بهار انحط صح (بترتيب الجدة)
+            for (const k of this.spiceKeys) Phaser.Input.Keyboard.JustDown(k);   // ننسى ضغطات وقت الحوار
+            this.drawJars();
+            for (const o of this.spiceUi) o.setVisible(true);
         }
+    }
+
+    // يلخبط الجرار: jarOrder[مكان] = رقم البهار بترتيب الجدة (٠ = فلفل أسود ... ٤ = كركم)
+    // لازم يكون مختلف عن ترتيب الجدة
+    shuffleJars() {
+        const names = this.dialogues.spiceNames;
+        let order;
+        do {
+            order = [0, 1, 2, 3, 4];
+            for (let i = order.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [order[i], order[j]] = [order[j], order[i]];
+            }
+        } while (order.every((v, i) => v === i));
+        this.jarOrder = order;
+        order.forEach((s, pos) => this.jarNames[pos].setText(names[s]));
+    }
+
+    // ٣. البهارات: يضغط رقم الجرة اللي فيها البهار الجاي بترتيب الجدة
+    updateSpices() {
+        for (let pos = 0; pos < 5; pos++) {
+            if (!Phaser.Input.Keyboard.JustDown(this.spiceKeys[pos])) continue;
+            if (this.jarOrder[pos] === this.spiceNext) {
+                this.spiceNext++;
+                this.drawJars();
+                if (this.spiceNext === 5) this.stepSucceeded();
+            } else {
+                this.failStep(this.dialogues.cooking.spices.wrong);
+            }
+            return;   // ضغطة وحدة في الفريم
+        }
+    }
+
+    // الجرار: فخار بغطا خشب، وفي رقبتها ولوحتها لون البهار
+    // الجرة اللي انحطت تنعلّم: إطار أخضر حولها
+    drawJars() {
+        const g   = this.spiceGfx;
+        const pal = {
+            K: COLORS.black,
+            d: hexInt('#b5653a'),     // فخار (نفس القدر)
+            c: hexInt('#7a4e2d'),     // غطا خشب
+        };
+        // لون كل بهار بترتيب الجدة: فلفل أسود، قرفة، هيل، كمون، كركم
+        const spiceColors = [0x3a2a20, 0x8a4a22, 0x7c9a4a, 0xa0784a, COLORS.yellow];
+        const rows = [
+            '...KKKKKK...',
+            '...KccccK...',
+            '..KKKKKKKK..',
+            '...KssssK...',
+            '..KddddddK..',
+            '.KddddddddK.',
+            'KddKKKKKKddK',
+            'KddKssssKddK',
+            'KddKssssKddK',
+            'KddKKKKKKddK',
+            'KddddddddddK',
+            '.KddddddddK.',
+            '..KddddddK..',
+            '...KKKKKK...',
+        ];
+        g.clear();
+        this.jarXs.forEach((x, pos) => {
+            const s    = this.jarOrder[pos];
+            const done = s < this.spiceNext;      // انحط قبل؟
+            const ox   = Math.round(x / PX) - 6;  // بوحدة بكسل رسم
+            const oy   = Math.round(this.jarTop / PX);
+            if (done) px(g, COLORS.green, ox - 2, oy - 1, 16, 16);   // إطار أخضر
+            drawSprite(g, rows, ox, oy, { ...pal, s: spiceColors[s] });
+        });
     }
 
     // غلط: الجدة تقول السبب، وبعدها نعيد نفس الخطوة
@@ -781,6 +888,7 @@ class GameScene extends Phaser.Scene {
         if (this.cookPhase !== 'play') return;
         if (this.cookStep === 1) this.updateMelt();
         if (this.cookStep === 2) this.updateStir();
+        if (this.cookStep === 3) this.updateSpices();
     }
 
     // ٢. حط اللحم وقلّب: يمين ويسار بالتناوب ١٠ مرات قبل ما يخلص الوقت
