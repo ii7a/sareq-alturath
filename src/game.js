@@ -129,7 +129,7 @@ const ITEM_SPRITES = {
 // ===== الناس بالبكسل =====
 // كل رسمة تطالع يمين (البطل يلتفت يسار بـ flipX). ارتفاع أهل القرية 17 بكسل رسم (51 شاشة)
 // = أقصر شوي من إطار الباب (18). البطل أطول: 22 (66 شاشة)، وأعرض: 9 بدل 8. K = أسود الخط، S = بشرة (من المرجع)
-// لبس أهل القرية بسيط مؤقت — ينتظر مراجعة واحد من جازان (CLAUDE.md)
+// لبس أهل القرية جيزاني تراثي من مراجع للإلهام بس — ينتظر مراجعة من أحد من جازان (CLAUDE.md)
 const SKIN = 0xc68a5a;
 const PEOPLE = {
     // البطل: شاب عمره ١٦ تقريباً — أطول وأعرض من أهل القرية (22×9 بكسل رسم، هم 17×8)
@@ -161,53 +161,58 @@ const PEOPLE = {
         feet: { stand: '.KK...KK.', walk1: 'KK.....KK', walk2: '...KKK...' },
         pal: { K: 0x1B1B1B, W: 0xffffff, R: 0xC0272D, S: SKIN },
     },
-    // العطار: ثوب خوص، وبيده كيس أخضر صغير
+    // ===== أهل القرية: لبس جيزاني تراثي (من مراجع للإلهام بس — ينتظر مراجعة من أحد من جازان) =====
+    // الرجال: فوطة (إزار) من الوسط لين تحت وفي آخرها خطوط (أحمر، ثم أخضر وأصفر)، وفوقها قميص،
+    // وعلى الوسط حزام أصفر (Y). نفس الطول والحجم زي قبل
+    // العطار: قميص أبيض، فوطة بيضاء، طوق ورد على راسه، وبيده كيس أخضر صغير
     attar: {
         rows: [
-            '..KKKK..',
-            '.KCCCCK.',     // طاقية
+            '.RYGRYG.',     // طوق الورد
+            '.KHHHHK.',     // الشعر
             '.KSSSSK.',
             '.KSSKSK.',
             '.KSSSSK.',
             '..KSSK..',
-            '.KTTTTK.',
-            'KTTTTTTK',
-            'KTTTTTTK',
-            'KTTTTSTK',
-            'KTTKKKKK',     // الكيس
-            'KTTKgggK',
-            'KTTKgdgK',
-            'KTTKKKKK',
-            'KTTTTTTK',
-            'KKKKKKKK',
+            '.KWWWWK.',     // القميص
+            'KWWWWWWK',
+            'KWWWWWWK',
+            'KWWWWSWK',
+            'KYYKKKKK',     // الحزام + راس الكيس
+            'KWWKgggK',     // الفوطة + الكيس
+            'KWWKgdgK',
+            'KWWKKKKK',
+            'KRRRRRRK',     // خطوط آخر الفوطة
+            'KGYGYGYK',
             '.KK..KK.',
         ],
-        pal: { K: 0x1B1B1B, C: 0xF3EEE6, S: SKIN, T: 0xC49A62, g: 0x1F7A45, d: 0xE3B02A },
+        pal: { K: 0x1B1B1B, H: 0x2a2a2a, S: SKIN, W: 0xF3EEE6, Y: 0xE3B02A, R: 0xC0272D,
+               G: 0x1F7A45, g: 0x1F7A45, d: 0xE3B02A },
     },
-    // الجزار: ثوب أبيض وعليه مريلة زرقا
+    // الجزار: قميص بني غامق، فوطة بيضاء، وفوقها المريلة الزرقا
     butcher: {
         rows: [
             '..KKKK..',
-            '.KCCCCK.',
+            '.KHHHHK.',
             '.KSSSSK.',
             '.KSSKSK.',
             '.KSSSSK.',
             '..KSSK..',
-            '.KWAAWK.',     // حمّالات المريلة
+            '.KBAABK.',     // القميص البني وحمّالات المريلة
+            'KBBAABBK',
+            'KBAAAABK',
+            'KBAAAASK',
+            'KYAAAAYK',     // الحزام يبان على الجنبين
+            'KWAAAAWK',     // الفوطة تحت المريلة
             'KWAAAAWK',
             'KWAAAAWK',
-            'KWAAAASK',
-            'KWAAAAWK',
-            'KWAAAAWK',
-            'KWAAAAWK',
-            'KWAAAAWK',
-            'KWWWWWWK',
-            'KKKKKKKK',
+            'KRRRRRRK',
+            'KGYGYGYK',
             '.KK..KK.',
         ],
-        pal: { K: 0x1B1B1B, C: 0xF3EEE6, S: SKIN, W: 0xffffff, A: 0x2346A8 },
+        pal: { K: 0x1B1B1B, H: 0x2a2a2a, S: SKIN, B: 0x5a3a24, A: 0x2346A8, W: 0xF3EEE6,
+               Y: 0xE3B02A, R: 0xC0272D, G: 0x1F7A45 },
     },
-    // الخبّازة: غطاء راس، ولبس طويل ساتر لين الأرض
+    // الخبّازة: فستان أخضر طويل، وعلى صدره وأطرافه تطريز أصفر وبرتقالي، وغطاء راس
     baker: {
         rows: [
             '..KKKK..',
@@ -216,135 +221,139 @@ const PEOPLE = {
             'KVSSKSVK',
             'KVSSSSVK',
             'KVVSSVVK',
-            'KVVVVVVK',
-            'KDVVVVDK',
+            'KDYOOYDK',     // تطريز الصدر
+            'KDDYYDDK',
             'KDDDDDDK',
-            'KDDDDDSK',
-            'KDDDDDDK',
-            'KDDDDDDK',
+            'KODDDDSK',     // طرف الكم
             'KDDDDDDK',
             'KDDDDDDK',
             'KDDDDDDK',
             'KDDDDDDK',
+            'KYOYOYOK',     // تطريز آخر الفستان
+            'KOYOYOYK',
             'KKKKKKKK',
         ],
-        pal: { K: 0x1B1B1B, V: 0x2346A8, S: SKIN, D: 0xC0272D },
+        pal: { K: 0x1B1B1B, V: 0x155c33, S: SKIN, D: 0x1F7A45, Y: 0xE3B02A, O: 0xe36b2a },
     },
-    // رجال الحطب: رجلين — اللي يسار شايل حزمة حطب على كتفه
+    // رجال الحطب: رجلين
+    //   اليسار: قميص غامق وحمائل حمرا متقاطعة على الصدر، وفوطة مقلّمة رمادي وأبيض، وشايل حزمة حطب
+    //   اليمين: قميص أبيض وعمامة حمرا وبيضاء
     woodcutter: {
         rows: [
-            '..KKKK.......KKKK..',
-            '.KCCCCK.....KCCCCK.',
-            '.KSSSSK.....KSSSSK.',
+            '..KKKK......KKKK...',
+            '.KHHHHK....KRWRWK..',
+            '.KSSSSK....KWRWRWK.',
             '.KSSKSK.....KSSKSK.',
             '.KSSSSKKKK..KSSSSK.',
             '..KSSKLLLK...KSSK..',
-            '.KTTTKLLEK..KBBBBK.',
-            'KTTTTKKKKK.KBBBBBBK',
-            'KTTTTSTK...KBBBBBBK',
-            'KTTTTTTK...KBBBBSBK',
-            'KTTTTTTK...KBBBBBBK',
-            'KTTTTTTK...KBBBBBBK',
-            'KTTTTTTK...KBBBBBBK',
-            'KTTTTTTK...KBBBBBBK',
-            'KTTTTTTK...KBBBBBBK',
-            'KKKKKKKK...KKKKKKKK',
+            '.KRDRKLLEK..KWWWWK.',
+            'KRDDDRKKKK.KWWWWWWK',
+            'KDRDRSDK...KWWWWWWK',
+            'KDDRDDDK...KWWWWSWK',
+            'KYYYYYYK...KYYYYYYK',
+            'KWgWgWgK...KWWWWWWK',
+            'KWgWgWgK...KWWWWWWK',
+            'KWgWgWgK...KWWWWWWK',
+            'KRRRRRRK...KRRRRRRK',
+            'KGYGYGYK...KGYGYGYK',
             '.KK..KK.....KK..KK.',
         ],
-        pal: { K: 0x1B1B1B, C: 0xF3EEE6, S: SKIN, T: 0x1F7A45, B: 0xa07a48, L: 0x8e5e36, E: 0xC49A62 },
+        pal: { K: 0x1B1B1B, H: 0x2a2a2a, S: SKIN, D: 0x3a3a4a, R: 0xC0272D, W: 0xF3EEE6,
+               g: 0x9A9A9A, Y: 0xE3B02A, G: 0x1F7A45, L: 0x8e5e36, E: 0xC49A62 },
     },
-    // الجدة: غطاء راس فاتح، لبس طويل، وعصا بيدها. أقصر شوي
+    // الجدة: فستان أسود طويل في آخره خطوط حمرا وبيضاء، وغطاء راس أسود، والعصا. أقصر شوي
     grandma: {
         rows: [
             '..KKKK....',
-            '.KPPPPK...',
-            'KPSSSSPK..',
-            'KPSSKSPK..',
-            'KPSSSSPK..',
-            'KPPSSPPK..',
-            'KPPPPPPK..',
-            'KGPPPPGKK.',
-            'KGGGGGGSC.',     // اليد ماسكة العصا
-            'KGGGGGGKC.',
-            'KGGGGGGKC.',
-            'KGGGGGGKC.',
-            'KGGGGGGKC.',
-            'KGGGGGGKC.',
-            'KGGGGGGKC.',
+            '.KVVVVK...',
+            'KVSSSSVK..',
+            'KVSSKSVK..',
+            'KVSSSSVK..',
+            'KVVSSVVK..',
+            'KVVVVVVK..',
+            'KVVVVVVKK.',
+            'KVVVVVVSC.',     // اليد ماسكة العصا
+            'KVVVVVVKC.',
+            'KVVVVVVKC.',
+            'KVVVVVVKC.',
+            'KRRRRRRKC.',     // خطوط آخر الفستان
+            'KWWWWWWKC.',
+            'KRRRRRRKC.',
             'KKKKKKKKC.',
         ],
-        pal: { K: 0x1B1B1B, P: 0xF3EEE6, S: SKIN, G: 0x1F7A45, C: 0x7a4e2d },
+        pal: { K: 0x1B1B1B, V: 0x333333, S: SKIN, R: 0xC0272D, W: 0xF3EEE6, C: 0x7a4e2d },
     },
 
     // ===== أهل مدخل القرية (مشهد البداية) — بدون مهمات =====
-    // الشيخ: رجل كبير بلحية بيضا، ثوب بني غامق، وعصا بيده
+    // الشيخ: جاكيت أبيض فوق القميص، فوطة بيضاء طرفها أخضر، عمامة حمرا وبيضاء، لحية بيضاء، وعصا
     elder: {
         rows: [
-            '..KKKK....',
-            '.KCCCCK...',     // طاقية
+            '.KRWRWK...',     // العمامة
+            'KWRWRWRK..',
             '.KSSSSK...',
             '.KSSKSK...',
             '.KBBBBK...',     // اللحية البيضا
             '..KBBK....',
-            '.KMMMMK...',
-            'KMMMMMMKK.',
-            'KMMMMMMSA.',     // اليد ماسكة العصا
-            'KMMMMMMKA.',
-            'KMMMMMMKA.',
-            'KMMMMMMKA.',
-            'KMMMMMMKA.',
-            'KMMMMMMKA.',
-            'KMMMMMMKA.',
-            'KKKKKKKKA.',
+            '.KJCCJK...',     // الجاكيت مفتوح، والقميص يبان بالنص
+            'KJJCCJJKK.',
+            'KJJCCJJSA.',     // اليد ماسكة العصا
+            'KJJCCJJKA.',
+            'KYYYYYYKA.',     // الحزام
+            'KWWWWWWKA.',     // الفوطة
+            'KWWWWWWKA.',
+            'KWWWWWWKA.',
+            'KWWWWWWKA.',
+            'KGGGGGGKA.',     // طرفها الأخضر
             '.KK..KK.A.',
         ],
-        pal: { K: 0x1B1B1B, C: 0xF3EEE6, S: SKIN, B: 0xdedede, M: 0x5b4636, A: 0x7a4e2d },
+        pal: { K: 0x1B1B1B, R: 0xC0272D, W: 0xF3EEE6, S: SKIN, B: 0xdedede, J: 0xffffff,
+               C: 0x9fb0c0, Y: 0xE3B02A, G: 0x1F7A45, A: 0x7a4e2d },
     },
-    // المرأة: غطاء راس غامق ولبس طويل فاتح (عكس الجدة والخبّازة)
+    // المرأة: عباية سوداء فوق تنورة مقلّمة زرقا، وعلى راسها قبعة خوص عريضة
     woman: {
         rows: [
             '..KKKK..',
-            '.KVVVVK.',
-            'KVSSSSVK',
-            'KVSSKSVK',
-            'KVSSSSVK',
-            'KVVSSVVK',
-            'KVVVVVVK',
-            'KDVVVVDK',
-            'KDDDDDDK',
-            'KDDDDDSK',
-            'KDDDDDDK',
-            'KDDDDDDK',
-            'KDDDDDDK',
-            'KDDDDDDK',
-            'KDDDDDDK',
-            'KDDDDDDK',
+            '.KTTTTK.',     // قبعة الخوص
+            'KTTTTTTK',     // حافتها العريضة
+            'KASSSSAK',
+            'KASSKSAK',
+            'KAASSAAK',
+            'KAAAAAAK',     // العباية
+            'KAAAAAAK',
+            'KAAAAAAK',
+            'KAAAAASK',
+            'KAAAAAAK',
+            'KAbBbBAK',     // التنورة المقلّمة تبان من فتحة العباية
+            'KABbBbAK',
+            'KAbBbBAK',
+            'KABbBbAK',
+            'KAbBbBAK',
             'KKKKKKKK',
         ],
-        pal: { K: 0x1B1B1B, V: 0x1F7A45, S: SKIN, D: 0xE3B02A },
+        pal: { K: 0x1B1B1B, T: 0xC49A62, S: SKIN, A: 0x2e2e2e, B: 0x2346A8, b: 0x7fa7c9 },
     },
-    // الشاب: بدون طاقية، شعر أسود، ثوب أزرق فاتح وحزام أحمر
+    // الشاب: قميص أبيض، فوطة بيضاء، وطوق ورد على راسه
     youth: {
         rows: [
-            '..KKKK..',
-            '.KHHHHK.',      // الشعر
+            '.RYGRYG.',      // طوق الورد
+            '.KHHHHK.',
             '.KHSSSK.',
             '.KSSKSK.',
             '.KSSSSK.',
             '..KSSK..',
-            '.KJJJJK.',
-            'KJJJJJJK',
-            'KJJJJJJK',
-            'KJJJJSJK',
-            'KRRRRRRK',      // الحزام
-            'KJJJJJJK',
-            'KJJJJJJK',
-            'KJJJJJJK',
-            'KJJJJJJK',
-            'KKKKKKKK',
+            '.KWWWWK.',
+            'KWWWWWWK',
+            'KWWWWWWK',
+            'KWWWWSWK',
+            'KYYYYYYK',      // الحزام
+            'KWWWWWWK',      // الفوطة
+            'KWWWWWWK',
+            'KWWWWWWK',
+            'KRRRRRRK',
+            'KGYGYGYK',
             '.KK..KK.',
         ],
-        pal: { K: 0x1B1B1B, H: 0x2a2a2a, S: SKIN, J: 0x7fa7c9, R: 0xC0272D },
+        pal: { K: 0x1B1B1B, H: 0x2a2a2a, S: SKIN, W: 0xF3EEE6, Y: 0xE3B02A, R: 0xC0272D, G: 0x1F7A45 },
     },
 };
 
