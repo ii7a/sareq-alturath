@@ -127,32 +127,38 @@ const ITEM_SPRITES = {
 };
 
 // ===== الناس بالبكسل =====
-// كل رسمة تطالع يمين (البطل يلتفت يسار بـ flipX). ارتفاع الشخص 17 بكسل رسم (51 شاشة)
-// = أقصر شوي من إطار الباب (18). K = أسود الخط، S = بشرة (من المرجع)
+// كل رسمة تطالع يمين (البطل يلتفت يسار بـ flipX). ارتفاع أهل القرية 17 بكسل رسم (51 شاشة)
+// = أقصر شوي من إطار الباب (18). البطل أطول: 22 (66 شاشة)، وأعرض: 9 بدل 8. K = أسود الخط، S = بشرة (من المرجع)
 // لبس أهل القرية بسيط مؤقت — ينتظر مراجعة واحد من جازان (CLAUDE.md)
 const SKIN = 0xc68a5a;
 const PEOPLE = {
-    // البطل: ثوب أبيض وشماغ أحمر وأبيض وعقال أسود — ٣ رسمات: وقوف ومشي ١ ومشي ٢
+    // البطل: شاب عمره ١٦ تقريباً — أطول وأعرض من أهل القرية (22×9 بكسل رسم، هم 17×8)
+    // ثوب أبيض وشماغ أحمر وأبيض وعقال أسود — ٣ رسمات: وقوف ومشي ١ ومشي ٢ (القفز = مشي ١)
     hero: {
         body: [
-            '..KKKK..',
-            '.KKKKKK.',     // العقال
-            'KRWRWRWK',     // الشماغ
-            'KWSSSSWK',
-            'KRSSKSRK',     // العين
-            'KWSSSSWK',
-            'KRWWWWRK',     // طرف الشماغ على الكتف
-            'KWWWWWWK',     // الثوب
-            'KWWWWWWK',
-            'KWWWWSWK',     // اليد
-            'KWWWWWWK',
-            'KWWWWWWK',
-            'KWWWWWWK',
-            'KWWWWWWK',
-            'KWWWWWWK',
-            'KKKKKKKK',
+            '..KKKKK..',
+            '.KKKKKKK.',     // العقال
+            'KRWRWRWRK',     // الشماغ
+            'KWSSSSSWK',
+            'KRSSSKSRK',     // العين
+            'KWSSSSSWK',
+            'KRWSSSWRK',     // الحنك، والشماغ نازل على جنبه
+            'KRWWWWWRK',     // طرف الشماغ على الكتف
+            'KWWWWWWWK',     // الثوب
+            'KWWWWWWWK',
+            'KWWWWWWWK',
+            'KWWWWWSWK',     // اليد
+            'KWWWWWWWK',
+            'KWWWWWWWK',
+            'KWWWWWWWK',
+            'KWWWWWWWK',
+            'KWWWWWWWK',
+            'KWWWWWWWK',
+            'KWWWWWWWK',
+            'KWWWWWWWK',
+            'KKKKKKKKK',
         ],
-        feet: { stand: '.KK..KK.', walk1: 'KK....KK', walk2: '...KK...' },
+        feet: { stand: '.KK...KK.', walk1: 'KK.....KK', walk2: '...KKK...' },
         pal: { K: 0x1B1B1B, W: 0xffffff, R: 0xC0272D, S: SKIN },
     },
     // العطار: ثوب خوص، وبيده كيس أخضر صغير
@@ -402,8 +408,11 @@ class GameScene extends Phaser.Scene {
         this.pickTooltip = this.makeTooltip(this.dialogues.messages.pickHint);
 
         // البطل — يبدأ يسار القرية
-        // player = مستطيل مخفي للفيزياء بحجم الرسمة (8×17 بكسل رسم)، والرسمة صورة تمشي معه
-        this.player = this.add.rectangle(60, H - 48 - 26, 8 * PX, 17 * PX).setVisible(false);
+        // player = مستطيل مخفي للفيزياء بحجم الرسمة (9×22 بكسل رسم)، والرسمة صورة تمشي معه
+        const heroRows = PEOPLE.hero.body.length + 1;   // الجسم + سطر الرجول = 22
+        const heroCols = PEOPLE.hero.body[0].length;    // 9
+        this.player = this.add.rectangle(60, H - 48 - heroRows * PX / 2, heroCols * PX, heroRows * PX)
+            .setVisible(false);
         this.physics.add.existing(this.player);
         this.player.body.setCollideWorldBounds(true);
 
