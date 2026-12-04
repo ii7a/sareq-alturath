@@ -351,6 +351,10 @@ const PEOPLE = {
 // أهل مدخل القرية: مجموعة وحدة، كلامهم مشهد البداية والنهاية بس (بدون مهمات)
 const ENTRANCE_KEYS = ['elder', 'woman', 'youth'];
 
+// القدر: نصه بوحدة بكسل رسم (719 × 3 = 2157 على الشاشة)
+// بين مكان البطل وقت الطبخ (يساره، 2094) والجدة (يمينه، 2235) بمسافة واضحة
+const POT_CX = 719;
+
 // يرسم رسمة بكسل في Texture عشان نستخدمها كصورة (Image) — gray: نسخة رمادية
 function makePersonTexture(scene, key, rows, pal, gray) {
     const p = {};
@@ -457,7 +461,7 @@ class GameScene extends Phaser.Scene {
         this.addNpc('butcher',    772);
         this.addNpc('baker',      980);
         this.addNpc('woodcutter', 2010);   // رجلين: بين كومة الحطب والنار
-        this.addNpc('grandma',    2200);   // آخر القرية يمين، قدام بيتها
+        this.addNpc('grandma',    2235);   // آخر القرية يمين، قدام بيتها (مزحوحة يمين عشان القدر يتسع)
         // مدخل القرية: ٣ أشخاص متجمعين يتكلمون، قريب من مكان بداية البطل
         // الشيخ يطالع يمين، والمرأة والشاب يطالعون يسار (ناحيته)
         this.addNpc('elder', 177);
@@ -626,11 +630,12 @@ class GameScene extends Phaser.Scene {
         this.cooking     = false;   // true = اللاعب عند القدر، والبطل ما يتحرك
         this.cookStep    = 0;       // رقم الخطوة الحالية (١ إلى ٤)
         this.cookPhase   = null;    // 'play' = اللاعب يلعب الخطوة، 'result' = ننتظر
-        this.potX        = 721 * PX;   // نص القدر (نفس cx في drawPot)
+        this.potX        = POT_CX * PX;   // نص القدر (2157)
+        this.heroCookX   = 2094;          // مكان البطل وقت الطبخ: يسار القدر، يطالع يمين (بعد نار رجال الحطب اللي تخلص 2076)
 
-        // تلميح "اطبخ [E]" فوق القدر
+        // تلميح "اطبخ [E]" فوق القدر (فوق الغطا لو انحط)
         this.potTooltip = this.makeTooltip(c.potHint)
-            .setPosition(this.potX, (this.scale.height - 48) - 17 * PX - 6);
+            .setPosition(this.potX, (this.scale.height - 48) - 25 * PX - 6);
 
         // "الخطوة ١ من ٤" — فوق بالنص، مكان عنوان القرية
         this.stepText = this.add.text(W / 2, 12, '', {
@@ -669,11 +674,25 @@ class GameScene extends Phaser.Scene {
         }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(15).setVisible(false);
 
         this.createSpiceJars(W);
+
+        // الخطوة ٤ (غطّه وخفّف النار): شريط النار — نفس مكان شريط الحرارة
+        this.downKey = this.cursors.down;
+        this.fireGfx = this.add.graphics({ x: barX, y: 120 })
+            .setScrollFactor(0).setDepth(15).setVisible(false);
+        this.fireHint = this.add.text(W / 2, 120 + 9 * PX, '', {
+            fontFamily: 'Tajawal',
+            fontSize: '16px',
+            color: '#1b1b1b',
+            rtl: true,
+            backgroundColor: 'rgba(243,238,230,0.9)',
+            padding: { x: 8, y: 6 },
+        }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(15).setVisible(false);
     }
 
     // يخفي أدوات كل الخطوات (الشريط، المربعات، التلميحات)
     hideStepUi() {
-        for (const o of [this.heatGfx, this.heatHint, this.stirGfx, this.stirHint]) o.setVisible(false);
+        for (const o of [this.heatGfx, this.heatHint, this.stirGfx, this.stirHint,
+                         this.fireGfx, this.fireHint]) o.setVisible(false);
         for (const o of this.spiceUi) o.setVisible(false);
     }
 
@@ -706,10 +725,10 @@ class GameScene extends Phaser.Scene {
         for (const o of this.spiceUi) o.setVisible(false);
     }
 
-    // البطل جنب القدر؟ (القدر طالع، وما نطبخ الحين)
+    // البطل جنب القدر؟ (القدر طالع، وما نطبخ الحين، وما خلص الطبخ)
     nearPot() {
-        return this.returned && !this.cooking
-            && Math.abs(this.player.x - this.potX) < 45
+        return this.returned && !this.cooking && !this.cookingComplete
+            && Math.abs(this.player.x - this.potX) < 50
             && this.player.body.blocked.down;
     }
 
@@ -726,8 +745,13 @@ class GameScene extends Phaser.Scene {
         this.titleText.setVisible(false);
         this.stepText.setVisible(true);
 
-        // نص المسافة بين القدر (2163) والجدة (2200). y مضبوطة عشان القدر يبان فوق مربع الحوار
-        const fx = 2181, fy = 336, ms = 700;
+        // البطل يوقف يسار القدر ويطالع يمين، والجدة يمين القدر — القدر كامل بالنص
+        this.player.body.reset(this.heroCookX, this.player.y);
+        this.heroFacing = 1;
+
+        // الكاميرا على نص المسافة بين البطل (2094) والجدة (2235) = القدر تقريباً
+        // y مضبوطة عشان القدر يبان فوق مربع الحوار
+        const fx = 2163, fy = 336, ms = 700;
         for (const cam of [this.bgCam, this.worldCam]) {
             cam.stopFollow();
             cam.pan(fx, fy, ms, 'Sine.easeInOut');
@@ -751,7 +775,7 @@ class GameScene extends Phaser.Scene {
 
     // الخطوات بالترتيب — مفتاح كل وحدة في dialogues.json ← cooking
     // الخطوة ٣ و٤ تنضاف هنا لما تنبني
-    static COOK_STEPS = ['melt', 'stir', 'spices'];
+    static COOK_STEPS = ['melt', 'stir', 'spices', 'cover'];
 
     // يبدأ خطوة: "الخطوة n من ٤" + الجدة تقول الخطوة، وبعدها اللعب
     startStep(n) {
@@ -769,8 +793,16 @@ class GameScene extends Phaser.Scene {
         this.cookPhase = 'result';
         this.time.delayedCall(800, () => {
             if (this.cookStep < GameScene.COOK_STEPS.length) this.startStep(this.cookStep + 1);
-            else this.endCooking();   // مؤقت: لين تنبني باقي الخطوات
+            else this.cookingFinished();
         });
+    }
+
+    // خلصت الخطوات الأربع. الحين: نظل في الطبخ (الكاميرا مكبّرة والبطل واقف)
+    // بعدين: هنا يجي اللي بعد الطبخ (موجة الألوان والنقوش، و finishCooking)
+    cookingFinished() {
+        this.cookingComplete = true;
+        this.cookPhase       = 'done';
+        this.fireHint.setVisible(false);
     }
 
     // يبدأ (أو يعيد) اللعب في الخطوة الحالية — الغلط يرجع هنا بس، مو من البداية
@@ -798,7 +830,66 @@ class GameScene extends Phaser.Scene {
             for (const k of this.spiceKeys) Phaser.Input.Keyboard.JustDown(k);   // ننسى ضغطات وقت الحوار
             this.drawJars();
             for (const o of this.spiceUi) o.setVisible(true);
+        } else if (this.cookStep === 4) {
+            this.fire     = 1;        // النار كاملة
+            this.covered  = false;    // أول شي يغطي بـ E
+            this.lowering = false;    // ماسك السهم لتحت؟
+            this.eArmed   = false;    // الضغطة اللي سكّرت الحوار ما تنحسب
+            this.drawPot(this.fire, false);
+            this.drawFireBar();
+            this.fireHint.setText(this.dialogues.cooking.cover.hintCover);
+            this.fireGfx.setVisible(true);
+            this.fireHint.setVisible(true);
         }
+    }
+
+    // الخطوة ٤: المنطقة الخضرا = نار صغيرة. تحتها = طفت
+    static FIRE_MIN = 0.12;
+    static FIRE_MAX = 0.32;
+
+    // ٤. غطّه وخفّف النار: E يغطي، وبعدها السهم لتحت باستمرار ينزّل النار، وتفكه في الأخضر
+    updateCover() {
+        const c = this.dialogues.cooking.cover;
+        if (!this.covered) {
+            const e = this.eKey;
+            if (!this.eArmed) { if (!e.isDown) this.eArmed = true; return; }
+            if (Phaser.Input.Keyboard.JustDown(e)) {
+                this.covered = true;
+                this.drawPot(this.fire, true);
+                this.fireHint.setText(c.hintFire);
+                Phaser.Input.Keyboard.JustDown(this.downKey);   // ننسى أي ضغطة قبل
+            }
+            return;
+        }
+
+        if (this.downKey.isDown) {
+            this.lowering = true;
+            this.fire = Math.max(0, this.fire - 0.35 * this.game.loop.delta / 1000);   // ٣ ثواني تقريباً للآخر
+            this.drawPot(this.fire, true);
+            this.drawFireBar();
+            if (this.fire <= 0) this.failStep(c.out);
+        } else if (this.lowering) {
+            this.lowering = false;
+            if (this.fire < GameScene.FIRE_MIN) this.failStep(c.out);          // صغيرة لدرجة إنها طفت
+            else if (this.fire <= GameScene.FIRE_MAX) this.stepSucceeded();   // في الأخضر
+            // لسا قوية: ما يصير شي، يكمّل ينزّلها
+        }
+    }
+
+    // شريط النار: نفس شكل شريط الحرارة، والمنطقة الخضرا قريب من اليسار (نار صغيرة)
+    drawFireBar() {
+        const g  = this.fireGfx;
+        const bw = this.heatBarW;
+        g.clear();
+        px(g, COLORS.black,   0, 1, bw + 2, 7);
+        px(g, COLORS.plaster, 1, 2, bw, 5);
+        const z0 = Math.round(GameScene.FIRE_MIN * bw);
+        const z1 = Math.round(GameScene.FIRE_MAX * bw);
+        px(g, COLORS.green, 1 + z0, 2, z1 - z0, 5);
+        const fill = Math.round(this.fire * bw);
+        if (fill > 0) px(g, mixColor(COLORS.yellow, COLORS.red, this.fire), 1, 3, fill, 3);
+        const mx = Math.min(bw, Math.max(1, fill));
+        px(g, COLORS.black, mx, 0, 2, 9);
     }
 
     // يلخبط الجرار: jarOrder[مكان] = رقم البهار بترتيب الجدة (٠ = فلفل أسود ... ٤ = كركم)
@@ -889,6 +980,7 @@ class GameScene extends Phaser.Scene {
         if (this.cookStep === 1) this.updateMelt();
         if (this.cookStep === 2) this.updateStir();
         if (this.cookStep === 3) this.updateSpices();
+        if (this.cookStep === 4) this.updateCover();
     }
 
     // ٢. حط اللحم وقلّب: يمين ويسار بالتناوب ١٠ مرات قبل ما يخلص الوقت
@@ -1771,11 +1863,12 @@ class GameScene extends Phaser.Scene {
     }
 
     // القدر بالبكسل: قدر فخار على ٣ حجار وتحته نار. ألوان الفخار والنار من المرجع
-    // مكانه: يسار الجدة (x = 2200)، قبل بيتها — بوحدة بكسل رسم
-    drawPot() {
+    // مكانه: بين مكان البطل وقت الطبخ (يسار) والجدة (يمين، x = 2235)، بوحدة بكسل رسم
+    // fire: حجم النار من 0 (طافية) إلى 1 (كاملة). lid: عليه غطا ولا لا
+    drawPot(fire = 1, lid = false) {
         const g   = this.potGraphics;
         const G   = (this.scale.height - 48) / PX;   // 134
-        const cx  = 721;                             // 2163 بكسل شاشة
+        const cx  = POT_CX;                          // 2157 بكسل شاشة
         const K   = COLORS.black;
         const clay      = hexInt('#b5653a');         // فخار (جرار المرجع)
         const clayDark  = hexInt('#8f4a28');
@@ -1785,11 +1878,12 @@ class GameScene extends Phaser.Scene {
         g.clear();
 
         // الحطب تحت
-        for (let k = 0; k < 3; k++) px(g, log, cx - 6 + k * 4, G - 1, 3, 2);
+        for (let k = 0; k < 3; k++) px(g, log, cx - 8 + k * 6, G - 1, 4, 2);
 
-        // النار: مثلث أصفر بخط أسود وقلبه أحمر (زي نار المرجع)، أعرض من القدر شوي
-        for (let r = 0; r < 5; r++) {
-            const half = 6 - r;
+        // النار: مثلث أصفر بخط أسود وقلبه أحمر (زي نار المرجع). يصغر مع fire
+        const n = Math.round(6 * fire);              // كم صف (٦ = كاملة، ٠ = طافية)
+        for (let r = 0; r < n; r++) {
+            const half = Math.max(1, Math.round((n - r) * 1.4));
             const y = G - 2 - r;
             px(g, K, cx - half - 1, y, half * 2 + 3, 1);
             px(g, COLORS.yellow, cx - half, y, half * 2 + 1, 1);
@@ -1797,15 +1891,15 @@ class GameScene extends Phaser.Scene {
         }
 
         // الحجار الثلاث
-        for (const sx of [cx - 6, cx, cx + 6]) {
-            px(g, K, sx - 2, G - 4, 4, 4);
-            px(g, stone, sx - 1, G - 3, 2, 3);
+        for (const sx of [cx - 8, cx, cx + 8]) {
+            px(g, K, sx - 2, G - 5, 5, 5);
+            px(g, stone, sx - 1, G - 4, 3, 4);
         }
 
-        // جسم القدر: صفوف من تحت لفوق، كل صف نص عرضه (٨ صفوف = 24 بكسل شاشة)
-        const halves = [3, 4, 5, 5, 5, 5, 4, 3];
-        const bottom = G - 5;
-        px(g, K, cx - 3, bottom + 1, 7, 1);                       // خط القاع
+        // جسم القدر: صفوف من تحت لفوق، كل صف نص عرضه (١٠ صفوف = 30 بكسل شاشة)
+        const halves = [4, 5, 6, 7, 7, 7, 7, 6, 5, 4];
+        const bottom = G - 6;
+        px(g, K, cx - 4, bottom + 1, 9, 1);                       // خط القاع
         halves.forEach((h, i) => {
             const y = bottom - i;
             px(g, K,    cx - h - 1, y, h * 2 + 3, 1);              // الخط الأسود
@@ -1813,13 +1907,23 @@ class GameScene extends Phaser.Scene {
         });
         const topY = bottom - halves.length;                       // فوق آخر صف
         // لمعة على يسار الجسم
-        px(g, clayLight, cx - 3, bottom - 5, 1, 2);
+        px(g, clayLight, cx - 5, bottom - 6, 1, 3);
         // حزام غامق بالنص
-        px(g, clayDark, cx - 4, bottom - 3, 9, 1);
+        px(g, clayDark, cx - 6, bottom - 4, 13, 1);
 
         // الرقبة والحافة
-        px(g, K,        cx - 4, topY - 2, 9, 3);
-        px(g, clayDark, cx - 3, topY - 1, 7, 1);
+        px(g, K,        cx - 5, topY - 2, 11, 3);
+        px(g, clayDark, cx - 4, topY - 1, 9, 1);
+
+        // الغطا: قبة خشب فوق الحافة، ومقبض صغير
+        if (lid) {
+            const wood = hexInt('#7a4e2d');
+            px(g, K,    cx - 7, topY - 4, 15, 2);
+            px(g, wood, cx - 6, topY - 3, 13, 1);
+            px(g, K,    cx - 5, topY - 6, 11, 2);
+            px(g, wood, cx - 4, topY - 5, 9, 1);
+            px(g, K,    cx - 1, topY - 8, 3, 2);                   // المقبض
+        }
     }
 
     // يطلع القدر (لما ترجع للجدة بكل المكونات)
