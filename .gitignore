@@ -16,3 +16,6 @@ desktop.ini
 
 # مخرجات البناء (لو أضفنا bundler لاحقاً)
 dist/
+
+# سجلات أداة التجربة في المتصفح (Playwright)
+.playwright-mcp/

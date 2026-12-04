@@ -373,7 +373,9 @@ const ENTRANCE_KEYS = ['elder', 'woman', 'youth'];
 // كل حافة أعلى بـ 78: البطل (66) + سماكة الحافة (9) يتسع تحت الحافة اللي فوقه،
 // والقفزة توصل 138. الفتحات 54 وبس في أماكن ما فوقها حافة (عشان يقدر يقفز)
 const TOP_SPACE = 500;      // كم العالم يمتد فوق الشاشة (للجبل)
-const MOUNTAIN_LIFT = 90;   // فوق الجبل الكاميرا ترفع زيادة، عشان البطل يبان فوق شريط التحكم ومربع الحوار
+// على الجبل: مكان رجول البطل على الشاشة (الشاشة 450). الحافة اللي فوقه تطلع عند 172 واللي تحته عند 328،
+// وشريط التحكم يبدأ تقريباً عند 398 ومربع الحوار عند 370، فالبطل دايم فوقهم
+const HERO_SCREEN_Y = 250;
 const MOUNTAIN = {
     groundEnd: 2430,        // الأرض العادية تخلص هنا، وتبدأ قاعدة الجبل
     foot: 2385,             // يرجع هنا اللي يطيح (مؤقت لين نقطة الحفظ)
@@ -713,20 +715,25 @@ class GameScene extends Phaser.Scene {
         this.worldCam.startFollow(this.player, true, 0.1, 0);
     }
 
-    // الكاميرا فوق وتحت: تلحق آخر مكان وقف عليه البطل (مو كل قفزة)، فالصخرة اللي واقف
-    // عليها تطلع على الشاشة بنفس مكان أرض القرية. على أرض القرية = 0 (زي قبل الجبل)
-    // لو طاح بين الصخور، الكاميرا ما تنزل معه
+    // الكاميرا فوق وتحت (على الجبل): رجول البطل على الشاشة عند HERO_SCREEN_Y (نص الشاشة تقريباً)،
+    // فتبان حافة فوقه وحافة تحته، ويظل فوق شريط التحكم ومربع الحوار
+    //   - يطلع أو يقفز: تلحق آخر مكان وقف عليه (مو كل قفزة)، بهدوء
+    //   - ينزل (↓ أو مشى من آخر حافة): تلحق رجوله على طول وبسرعة، عشان يشوف وين بينزل قبل ما يوصل
+    // الكاميرا ما تنزل تحت 0 أبداً، فالقرية (وقاعدة الجبل) زي ما هي
     followHeroY() {
         if (!this.cameraFollowing) return;   // وقت الطبخ الكاميرا تتحرك لحالها
         const body = this.player.body;
-        if (body.blocked.down) this.standY = this.player.y + this.player.height / 2;
-        const groundTop = this.scale.height - 48;
-        const stand  = this.standY || groundTop;
-        // فوق الجبل (أعلى من أرض القرية): ترفع زيادة MOUNTAIN_LIFT
-        const lift   = stand < groundTop ? MOUNTAIN_LIFT : 0;
-        const target = Math.min(0, stand - groundTop - lift);
+        const feet = this.player.y + this.player.height / 2;
+        // مكان الوقوف يتغيّر بس لما يوقف فعلاً ورجوله على أرض: مو وهو ينزل بـ ↓،
+        // ولا لو نصه فوق فتحة (مثلاً رجوله لامسة زاوية الحافة اللي جنب الفتحة)
+        if (body.blocked.down && !this.dropping && this.isSupported(feet)) this.standY = feet;
+        const stand = this.standY ?? feet;
+        const goingDown = feet > stand + 3;
+        const ref    = goingDown ? feet : stand;
+        const target = Math.min(0, ref - HERO_SCREEN_Y);
+        const speed  = goingDown ? 0.3 : 0.1;
         for (const cam of [this.bgCam, this.worldCam]) {
-            cam.scrollY += (target - cam.scrollY) * 0.08;
+            cam.scrollY += (target - cam.scrollY) * speed;
         }
     }
 
@@ -2258,16 +2265,24 @@ class GameScene extends Phaser.Scene {
     }
 
     // طاح في فتحة؟ (حفرة القاعدة أو فتحة الحافة ٢)
-    // يعني: آخر مكان وقف فيه بمستوى الفتحة أو أعلى، ونصه فوق الفتحة، ونزل تحت مستواها
-    // (القفز لفوق من تحت الفتحة ما ينحسب، لأن آخر مكان وقف فيه تحتها)
+    // تنحسب على وين وصل، مو على كم نزل: بس لو طاح داخل فتحة من الحافة اللي هي فيها
+    // (آخر مكان وقف فيه بنفس مستوى الفتحة)، ونصه فوق الفتحة، ونزل تحت مستواها
+    // أي نزلة ثانية (↓، أو من آخر حافة، أو قفزة لحافة تحت، أو من فوق ومرّ فوق فتحة) مو طيحة:
+    // يوقف وين ما وصل (حافة، القاعدة، أو أرض القرية)
     fellInHole() {
-        if (this.player.y > this.scale.height + 100) return true;   // نزل برا الشاشة
+        if (this.player.y > this.scale.height + 100) return true;   // نزل برا الشاشة (ما فيه شي يوقف عليه)
         const bottom = this.player.y + this.player.height / 2;
         const x = this.player.x;
         return MOUNTAIN.holes.some(([x0, x1, y]) =>
             x > x0 + 6 && x < x1 - 6
-            && this.standY !== undefined && this.standY <= y
+            && this.standY !== undefined && Math.abs(this.standY - y) < 2
             && bottom > y + 12);
+    }
+
+    // البطل واقف فعلاً على أرض؟ يعني نصه مو فوق فتحة بنفس مستوى رجوله
+    isSupported(feet) {
+        const x = this.player.x;
+        return !MOUNTAIN.holes.some(([x0, x1, y]) => Math.abs(feet - y) < 2 && x > x0 && x < x1);
     }
 
     // واقف على حافة ينزل منها بـ ↓؟ (الحواف والقمة، مو القاعدة ولا أرض القرية)
