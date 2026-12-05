@@ -359,6 +359,8 @@ const PEOPLE = {
 
 // أهل مدخل القرية: مجموعة وحدة، كلامهم مشهد البداية والنهاية بس (بدون مهمات)
 const ENTRANCE_KEYS = ['elder', 'woman', 'youth'];
+// اللي ياخذون المحشوش بعد الطبخ: الأربعة، والثلاثة عند المدخل مع بعض ('entrance')
+const SHARE_KEYS = ['attar', 'butcher', 'baker', 'woodcutter', 'entrance'];
 
 // ===== الجبل القصير (آخر القرية يمين) =====
 // جبل واحد متصل: قاعدته عريضة، ويضيق لفوق، وقمته مسطح صغير فيه بيت الجدة والجدة والقدر
@@ -570,6 +572,7 @@ class GameScene extends Phaser.Scene {
         this.introSceneDone = false;   // صارت true بعد مشهد البداية
         this.outroReady     = false;   // صارت true بعد ما يخلص الطبخ (finishCooking)
         this.outroDone      = false;   // صارت true بعد مشهد النهاية
+        this.shared         = new Set();   // مين أخذ المحشوش بعد الطبخ (markShared)
 
         // لوحة اسم فوق كل محل — الاسم من dialogues.json
         for (const key of ['attar', 'butcher', 'baker', 'woodcutter']) {
@@ -1045,6 +1048,11 @@ class GameScene extends Phaser.Scene {
                 this.patternGfx.clearMask(true);   // النقوش كاملة، والقناع ينشال
                 maskShape.destroy();
                 this.setTitle(this.dialogues.cooking.finish.title);
+                // سطر المهمة يرجع تحت العنوان بنص التوزيع (العنوان ممكن صغر، فنعيد مكانه)
+                this.missionText
+                    .setText(this.dialogues.messages.missionShare)
+                    .setY(this.titleText.y + this.titleText.height + 4)
+                    .setVisible(true);
                 this.endCooking();
                 this.dishImg.setVisible(true);
                 this.finishCooking();              // "كلام [E]" فوق الثلاثة عند المدخل
@@ -1326,6 +1334,7 @@ class GameScene extends Phaser.Scene {
         this.setEntranceTalked(true);
         this.openLines(this.dialogues.outro_scene, null, () => {
             this.outroDone = true;
+            this.markShared('entrance');   // الثلاثة أخذوا المحشوش
         });
     }
 
@@ -2098,16 +2107,33 @@ class GameScene extends Phaser.Scene {
     }
 
     // أقرب شخص للبطل في مدى الكلام، أو null
+    // لازم البطل واقف (مو بالهوا) ورجوله على نفس مستوى رجول الشخص (نفس الحافة أو الأرض)
     nearestNpc() {
+        if (!this.player.body.blocked.down) return null;
+        const feet = this.player.y + this.player.height / 2;
         let best = null;
         let bestDist = 70;
         for (const npc of this.npcs) {
-            const d = Phaser.Math.Distance.Between(
-                this.player.x, this.player.y, npc.sprite.x, npc.sprite.y
-            );
+            const npcFeet = npc.sprite.y + npc.sprite.height / 2;
+            if (Math.abs(feet - npcFeet) > 4) continue;
+            const d = Math.abs(this.player.x - npc.sprite.x);
             if (d < bestDist) { best = npc; bestDist = d; }
         }
         return best;
+    }
+
+    // عنده كلام الحين؟ (الثلاثة عند المدخل: بس قبل مشهد البداية، وبعد الطبخ لين يخلص مشهد النهاية)
+    hasTalk(npc) {
+        if (!ENTRANCE_KEYS.includes(npc.key)) return true;
+        return this.cookingComplete ? !this.outroDone : !this.introSceneDone;
+    }
+
+    // بعد الطبخ: كل كلام مع واحد من أهل القرية = عطاه المحشوش
+    // (الأربعة أصحاب المهمات، والثلاثة عند المدخل ينحسبون واحد بمشهد النهاية. الجدة ما تنحسب)
+    // لما ياخذ آخر واحد، سطر المهمة يختفي
+    markShared(key) {
+        this.shared.add(key);
+        if (this.shared.size >= SHARE_KEYS.length) this.missionText.setVisible(false);
     }
 
     // وش يقول الشخص الحين — حسب حالة المهمة
@@ -2119,7 +2145,10 @@ class GameScene extends Phaser.Scene {
                 // الثلاثة: مشهد النهاية على طول (مشهد البداية ما يطلع أبداً بعد الطبخ)
                 if (!this.outroDone) this.playOutroScene();
             } else {
-                this.openDialogue(npcKey, 'afterCooking');   // الجدة والأربعة
+                // الجدة والأربعة. الأربعة ينحسبون أخذوا المحشوش بعد كلامهم
+                this.openDialogue(npcKey, 'afterCooking', () => {
+                    if (SHARE_KEYS.includes(npcKey)) this.markShared(npcKey);
+                });
             }
             return;
         }
@@ -2374,8 +2403,13 @@ class GameScene extends Phaser.Scene {
         const body = this.player.body;
         const { left, right, space } = this.cursors;
 
+        // وقت الحوار: البطل واقف، ولا يقفز ولا ينزل. تلميحات الكلام مخفية
         if (this.dialogueOpen) {
             body.setVelocityX(0);
+            for (const npc of this.npcs) npc.tooltip.setVisible(false);
+            // نستهلك ضغطات المسافة و↓ وقت الحوار، عشان ما يقفز (أو ينزل) أول ما يتسكّر
+            Phaser.Input.Keyboard.JustDown(space);
+            Phaser.Input.Keyboard.JustDown(this.cursors.down);
             if (Phaser.Input.Keyboard.JustDown(this.eKey)) {
                 this.advanceDialogue();
             }
@@ -2424,14 +2458,14 @@ class GameScene extends Phaser.Scene {
         const near = this.nearestNpc();
         const item = this.nearestPickableItem();
 
-        // "كلام [E]" فوق أي شخص قريب ما انكلّم للحين
+        // "كلام [E]" فوق أي شخص قريب عنده كلام، كل مرة (يختفي لما يبعد أو وقت الحوار)
         // (نخفي الكل أول، لأن الثلاثة اللي عند المدخل يتشاركون تلميح واحد)
         // "اطبخ [E]" فوق القدر — له الأولوية على كلام الجدة اللي جنبه
         const pot = !item && this.nearPot();
         this.potTooltip.setVisible(pot);
 
         for (const npc of this.npcs) npc.tooltip.setVisible(false);
-        if (near && !near.talked && !item && !pot) near.tooltip.setVisible(true);
+        if (near && this.hasTalk(near) && !item && !pot) near.tooltip.setVisible(true);
 
         // "خذ [E]" فوق الغرض لو صاحبه طلبه
         if (item) {
