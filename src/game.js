@@ -359,8 +359,8 @@ const PEOPLE = {
 
 // أهل مدخل القرية: مجموعة وحدة، كلامهم مشهد البداية والنهاية بس (بدون مهمات)
 const ENTRANCE_KEYS = ['elder', 'woman', 'youth'];
-// اللي ياخذون المحشوش بعد الطبخ: الأربعة، والثلاثة عند المدخل مع بعض ('entrance')
-const SHARE_KEYS = ['attar', 'butcher', 'baker', 'woodcutter', 'entrance'];
+// بعد الطبخ: كل أهل القرية (غير الجدة) يتجمعون عند المدخل، والكلام مع أي واحد منهم = share_scene
+const GATHER_KEYS = [...ENTRANCE_KEYS, 'attar', 'butcher', 'baker', 'woodcutter'];
 
 // ===== الجبل القصير (آخر القرية يمين) =====
 // جبل واحد متصل: قاعدته عريضة، ويضيق لفوق، وقمته مسطح صغير فيه بيت الجدة والجدة والقدر
@@ -570,9 +570,7 @@ class GameScene extends Phaser.Scene {
             if (n !== middle) { n.tooltip.destroy(); n.tooltip = middle.tooltip; }
         }
         this.introSceneDone = false;   // صارت true بعد مشهد البداية
-        this.outroReady     = false;   // صارت true بعد ما يخلص الطبخ (finishCooking)
-        this.outroDone      = false;   // صارت true بعد مشهد النهاية
-        this.shared         = new Set();   // مين أخذ المحشوش بعد الطبخ (markShared)
+        this.shareDone      = false;   // صارت true بعد مشهد تعليم الوصفة (share_scene)
 
         // لوحة اسم فوق كل محل — الاسم من dialogues.json
         for (const key of ['attar', 'butcher', 'baker', 'woodcutter']) {
@@ -620,6 +618,8 @@ class GameScene extends Phaser.Scene {
         // بعد ما الفيزياء تحرّك المستطيل، الرسمة تلحقه (postupdate = آخر شي في كل فريم)
         this.events.on('postupdate', () => { this.syncHero(); this.followHeroY(); });
         this.events.on('postupdate', () => this.updateCookSounds());   // صوت التحمير والنار (sound.js)
+        // الموسيقى تنخفض وقت الحوار والطبخ كله، وترجع بالتدريج بعدها (sound.js)
+        this.events.on('postupdate', () => SFX.musicQuiet(!!(this.dialogueOpen || this.cooking)));
         this.physics.add.collider(this.player, ground, null, this.shouldCollide, this);
         this.followHero();
 
@@ -1060,9 +1060,14 @@ class GameScene extends Phaser.Scene {
                     .setText(this.dialogues.messages.missionShare)
                     .setY(this.titleText.y + this.titleText.height + 4)
                     .setVisible(true);
+                // لو طال يصغر خطه، عشان ما يركب على قائمة المكونات (يمين، تبدأ من x = 582)
+                const missionMaxW = 2 * (582 - this.scale.width / 2 - 6);   // 352
+                for (let size = 17; this.missionText.width > missionMaxW && size > 13; ) {
+                    this.missionText.setFontSize(--size);
+                }
                 this.endCooking();
                 this.dishImg.setVisible(true);
-                this.finishCooking();              // "كلام [E]" فوق الثلاثة عند المدخل
+                this.finishCooking();              // أهل القرية يتجمعون عند المدخل
             },
         });
     }
@@ -1336,7 +1341,7 @@ class GameScene extends Phaser.Scene {
         px(g, COLORS.black, mx, 0, 2, 9);                             // العلامة
     }
 
-    // مشاهد مدخل القرية — كل سطر في intro_scene وoutro_scene فيه speaker
+    // مشاهد مدخل القرية — كل سطر في intro_scene وshare_scene فيه speaker
     // الثلاثة يُحسبون انكلّموا مع بعض، فالتلميح يختفي عنهم كلهم
     setEntranceTalked(talked) {
         for (const n of this.entrance) n.talked = talked;
@@ -1352,18 +1357,20 @@ class GameScene extends Phaser.Scene {
         });
     }
 
-    playOutroScene() {
-        this.setEntranceTalked(true);
-        this.openLines(this.dialogues.outro_scene, null, () => {
-            this.outroDone = true;
-            this.markShared('entrance');   // الثلاثة أخذوا المحشوش
+    // مشهد تعليم الوصفة: البطل يعلّم أهل القرية المتجمعين عند المدخل (dialogues.json ← share_scene)
+    // بعد آخر جملة: الصحن وسطر المهمة يختفون، وتبدأ النهاية (الطراطيع وشاشة النهاية)
+    playShareScene() {
+        this.openLines(this.dialogues.share_scene, null, () => {
+            this.shareDone = true;
+            this.missionText.setVisible(false);
+            this.dishImg.setVisible(false);
+            this.startEnding();
         });
     }
 
-    // تنادى بعد الطبخ وموجة الألوان (من colorWave): "كلام [E]" يرجع فوق الثلاثة
+    // تنادى بعد الطبخ وموجة الألوان (من colorWave): أهل القرية يتجمعون عند المدخل
     finishCooking() {
-        this.outroReady = true;
-        this.setEntranceTalked(false);
+        this.gatherVillagers();
     }
 
     // نص تلميح صغير فوق الأشياء (كلام [E] / خذ [E])
@@ -2127,7 +2134,7 @@ class GameScene extends Phaser.Scene {
         // كل شخص له تلميح "كلام [E]" خاص فيه، فوق راسه، يختفي بعد أول كلام معه هو
         const tooltip = this.makeTooltip('كلام  [E]')
             .setPosition(left + w / 2, groundTop - h - 6);
-        // images: الرسمتين (رمادي وملوّن) — نحتاجها عشان ننقل الشخص في النهاية (endingLineUp)
+        // images: الرسمتين (رمادي وملوّن) — نحتاجها عشان ننقل الشخص للمدخل بعد الطبخ (gatherVillagers)
         this.npcs.push({ key, sprite, tooltip, talked: false, images: [grayImg, colorImg] });
     }
 
@@ -2147,59 +2154,37 @@ class GameScene extends Phaser.Scene {
         return best;
     }
 
-    // عنده كلام الحين؟ (الثلاثة عند المدخل: بس قبل مشهد البداية، وبعد الطبخ لين يخلص مشهد النهاية)
+    // عنده كلام الحين؟
+    //   الثلاثة عند المدخل قبل الطبخ: بس قبل مشهد البداية
+    //   بعد الطبخ: أهل القرية المتجمعين (GATHER_KEYS) لين يخلص share_scene. الجدة دايم (afterCooking)
     hasTalk(npc) {
+        if (this.cookingComplete) return GATHER_KEYS.includes(npc.key) ? !this.shareDone : true;
         if (!ENTRANCE_KEYS.includes(npc.key)) return true;
-        return this.cookingComplete ? !this.outroDone : !this.introSceneDone;
+        return !this.introSceneDone;
     }
 
-    // بعد الطبخ: كل كلام مع واحد من أهل القرية = عطاه المحشوش
-    // (الأربعة أصحاب المهمات، والثلاثة عند المدخل ينحسبون واحد بمشهد النهاية. الجدة ما تنحسب)
-    // لما ياخذ آخر واحد، سطر المهمة يختفي
-    // وبعدها: الصحن يختفي من يد البطل، وتبدأ النهاية (startEnding)
-    markShared(key) {
-        this.shared.add(key);
-        if (this.shared.size >= SHARE_KEYS.length) {
-            this.missionText.setVisible(false);
-            this.dishImg.setVisible(false);
-            this.startEnding();
-        }
-    }
-
-    // ===== النهاية (قرار ٥ ديسمبر) =====
-    // ١ الشاشة تتلاشى لأسود بسرعة ← ٢ كل أهل القرية صف عند المدخل والبطل بالنص، والشاشة ترجع
-    // ٣ طراطيع ٥ ثواني تقريباً ← ٤ أسود، وشاشة النهاية (dialogues.json ← ending) ← ٥ E يعيد اللعبة
-    // this.ending: 'fade' ← 'fireworks' ← 'endFade' ← 'end'. وقتها البطل ما يتحرك (update)
+    // ===== النهاية (قرار ٥ ديسمبر، تعدّلت: التجمّع صار بعد الطبخ على طول) =====
+    // بعد share_scene: طراطيع ٥ ثواني تقريباً ← أسود، وشاشة النهاية (dialogues.json ← ending) ← E يعيد اللعبة
+    // this.ending: 'fireworks' ← 'endFade' ← 'end'. وقتها البطل ما يتحرك (update)
     startEnding() {
         if (this.ending) return;
-        this.ending = 'fade';
         const W = this.scale.width, H = this.scale.height;
         for (const npc of this.npcs) npc.tooltip.setVisible(false);
         this.potTooltip.setVisible(false);
         this.pickTooltip.setVisible(false);
 
-        // مستطيل أسود فوق كل شي (ثابت على الشاشة، فينرسم بـ uiCam)
+        // مستطيل أسود فوق كل شي (ثابت على الشاشة، فينرسم بـ uiCam). شفاف لين شاشة النهاية
         this.blackout = this.add.rectangle(0, 0, W, H, 0x000000)
             .setOrigin(0, 0).setScrollFactor(0).setDepth(100).setAlpha(0);
-        this.tweens.add({
-            targets: this.blackout, alpha: 1, duration: 400,
-            onComplete: () => {
-                this.endingLineUp();
-                this.time.delayedCall(300, () => {
-                    this.tweens.add({
-                        targets: this.blackout, alpha: 0, duration: 400,
-                        onComplete: () => this.startFireworks(),
-                    });
-                });
-            },
-        });
+        this.startFireworks();
     }
 
-    // أهل القرية واقفين جنب بعض عند المدخل، والبطل بالنص. اللي يسار يطالعون يمين واللي يمين يطالعون يسار
+    // أول ما يخلص الطبخ (والبطل فوق الجبل): أهل القرية ينتقلون لمدخل القرية واقفين صف.
+    // فيه فراغ بالنص (x = 400) للبطل. اللي يسار يطالعون يمين واللي يمين يطالعون يسار
     // الجدة تبقى فوق الجبل
-    endingLineUp() {
+    gatherVillagers() {
         const groundY = this.scale.height - 48;
-        const heroX   = 400;   // نص الشاشة لما الكاميرا عند أول القرية
+        const midX    = 400;
         const spots = [
             ['elder', 226], ['woman', 268], ['youth', 310], ['attar', 352],
             ['butcher', 448], ['baker', 490], ['woodcutter', 549],
@@ -2208,18 +2193,12 @@ class GameScene extends Phaser.Scene {
             const npc  = this.npcs.find(n => n.key === key);
             const w    = npc.sprite.width, h = npc.sprite.height;
             const left = Math.round((x - w / 2) / PX) * PX;   // على شبكة البكسل
-            for (const img of npc.images) img.setPosition(left, groundY).setFlipX(x > heroX);
+            for (const img of npc.images) img.setPosition(left, groundY).setFlipX(x > midX);
             npc.sprite.setPosition(left + w / 2, groundY - h / 2);
-        }
-
-        this.player.body.reset(heroX, groundY - this.player.height / 2);
-        this.standY     = groundY;
-        this.dropping   = false;
-        this.heroFacing = 1;
-        // الكاميرا على طول على المدخل (بدون ما تزحف)
-        for (const cam of [this.bgCam, this.worldCam]) {
-            cam.scrollX = heroX - this.scale.width / 2;
-            cam.scrollY = 0;
+            // تلميح "كلام [E]" فوق راسه في مكانه الجديد (الثلاثة يتشاركون تلميح المرأة: ينحط فوقها)
+            if (!ENTRANCE_KEYS.includes(key) || key === 'woman') {
+                npc.tooltip.setPosition(left + w / 2, groundY - h - 6);
+            }
         }
     }
 
@@ -2246,7 +2225,8 @@ class GameScene extends Phaser.Scene {
         // تطلع طرطيعة كل ربع ثانية تقريباً لين ٤ ثواني (مع الانفجار الأخير ≈ ٥ ثواني)
         while (fw.t < 4000 && fw.t >= fw.next) {
             fw.rockets.push({
-                x: rand(30, 245) * PX, y: 330,
+                // على الشاشة وين ما كانت الكاميرا (البطل يوقف وين ما وصل عند أهل القرية)
+                x: Math.round(this.worldCam.scrollX / PX) * PX + rand(30, 245) * PX, y: 330,
                 vy: -rand(330, 420),
                 top: rand(15, 55) * PX,           // وين تنفجر (فوق البيوت)
                 color: colors[rand(0, colors.length - 1)],
@@ -2334,14 +2314,11 @@ class GameScene extends Phaser.Scene {
     talkTo(npcKey) {
         // بعد الطبخ: كل واحد له كلام جديد، مهما كانت حالته قبل
         if (this.cookingComplete) {
-            if (ENTRANCE_KEYS.includes(npcKey)) {
-                // الثلاثة: مشهد النهاية على طول (مشهد البداية ما يطلع أبداً بعد الطبخ)
-                if (!this.outroDone) this.playOutroScene();
+            if (GATHER_KEYS.includes(npcKey)) {
+                // أهل القرية المتجمعين: مشهد تعليم الوصفة مرة وحدة (مشهد البداية ما يطلع أبداً بعد الطبخ)
+                if (!this.shareDone) this.playShareScene();
             } else {
-                // الجدة والأربعة. الأربعة ينحسبون أخذوا المحشوش بعد كلامهم
-                this.openDialogue(npcKey, 'afterCooking', () => {
-                    if (SHARE_KEYS.includes(npcKey)) this.markShared(npcKey);
-                });
+                this.openDialogue(npcKey, 'afterCooking');   // الجدة
             }
             return;
         }

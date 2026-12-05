@@ -109,10 +109,12 @@ const SFX = (() => {
         tone(784, 0.1,  { gain: 0.05, delay: 0.06 });
     });
     const pick = safe(() => {                       // ياخذ غرض
+        dipMusic();
         tone(523, 0.08, { gain: 0.07 });
         tone(784, 0.14, { gain: 0.07, delay: 0.07 });
     });
     const ingredient = safe(() => {                 // ياخذ مكوّن
+        dipMusic();
         [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, { gain: 0.06, delay: i * 0.08 }));
     });
 
@@ -156,10 +158,12 @@ const SFX = (() => {
 
     // ===== ٤. النجاح والغلط =====
     const success = safe(() => {
+        dipMusic();
         tone(659, 0.12, { gain: 0.08 });
         tone(880, 0.22, { gain: 0.08, delay: 0.1 });
     });
     const fail = safe(() => {
+        dipMusic();
         tone(330, 0.16, { gain: 0.07, slideTo: 300 });
         tone(262, 0.28, { gain: 0.07, delay: 0.14, slideTo: 230 });
     });
@@ -178,6 +182,34 @@ const SFX = (() => {
     const BASS = [['D3', 4], ['C3', 4], ['G3', 4], ['D3', 4]];   // نفس طول اللحن (١٦ نبضة)
     let musicBus = null, musicTimer = null, nextBar = 0;
 
+    // ===== مستوى الموسيقى =====
+    // دايماً أخف من كل المؤثرات بوضوح. ٣ مستويات:
+    //   عادي (المشي)، وهادي (وقت الحوار والطبخ كله)، ونزلة لحظة (مع صوت تفاعل: غرض، مكوّن، نجاح، غلط)
+    // تنزل بسرعة، وترجع بالتدريج
+    const MUSIC_NORMAL = 0.3, MUSIC_QUIET = 0.08, MUSIC_DIP = 0.06;
+    let musicQuietOn = false, musicDipping = false, dipTimer = null, musicNow = MUSIC_NORMAL;
+    function applyMusicLevel() {
+        if (!musicBus) return;
+        const target = musicDipping ? MUSIC_DIP : musicQuietOn ? MUSIC_QUIET : MUSIC_NORMAL;
+        const goingDown = target < musicNow;
+        musicNow = target;
+        musicBus.gain.cancelScheduledValues(ctx.currentTime);
+        musicBus.gain.setTargetAtTime(target, ctx.currentTime, goingDown ? 0.08 : 0.6);
+    }
+    // game.js يناديها كل فريم: true وقت الحوار أو الطبخ. تتغيّر بس لو تغيّرت الحالة
+    const musicQuiet = safe((quiet) => {
+        if (quiet === musicQuietOn) return;
+        musicQuietOn = quiet;
+        applyMusicLevel();
+    });
+    // نزلة لحظة مع صوت تفاعل، وبعدها ترجع
+    function dipMusic() {
+        musicDipping = true;
+        applyMusicLevel();
+        clearTimeout(dipTimer);
+        dipTimer = setTimeout(safe(() => { musicDipping = false; applyMusicLevel(); }), 700);
+    }
+
     function playLine(line, start, voice) {
         let t = start;
         for (const [n, beats] of line) {
@@ -189,7 +221,7 @@ const SFX = (() => {
     }
     function startMusic() {
         musicBus = ctx.createGain();
-        musicBus.gain.value = 0.5;
+        musicBus.gain.value = musicNow;
         const warm = ctx.createBiquadFilter();
         warm.type = 'lowpass';
         warm.frequency.value = 1400;
@@ -286,8 +318,11 @@ const SFX = (() => {
 
     // للتجربة: وش حالة الصوت (شغال؟ مكتوم؟ صار خطأ؟)
     function state() {
-        return { started: !!ctx, running: !!ctx && ctx.state === 'running', muted, failed };
+        return {
+            started: !!ctx, running: !!ctx && ctx.state === 'running', muted, failed,
+            music: musicBus ? +musicBus.gain.value.toFixed(3) : null,   // مستوى الموسيقى الحين
+        };
     }
 
-    return { step, talk, pick, ingredient, fire, fireSize, sizzle, success, fail, explode, joy, toggleMute, state };
+    return { step, talk, pick, ingredient, fire, fireSize, sizzle, success, fail, explode, joy, musicQuiet, toggleMute, state };
 })();
