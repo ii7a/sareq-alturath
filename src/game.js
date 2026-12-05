@@ -654,16 +654,18 @@ class GameScene extends Phaser.Scene {
             padding: { x: 8, y: 6 },
         }).setOrigin(0.5, 0).setScrollFactor(0).setVisible(false);
 
-        // تلميح الأزرار — 22px
-        this.add.text(W - 12, H - 12,
+        // تلميح الأزرار — 15px، تحت تحت في أسفل الشاشة (تحت مستوى الأرض)
+        // الخلفية مستطيل لحاله أضيق من هامش النص (الهامش 6 إلزامي عشان الحروف ما تنقص)
+        const controls = this.add.text(W - 14, H + 3,
             'الأسهم ← → للمشي   مسافة للقفز   ↓ للنزول   E للكلام   M للصوت', {
             fontFamily: 'Tajawal',
-            fontSize: '22px',
+            fontSize: '15px',
             color: '#1a1a1a',
             rtl: true,
-            backgroundColor: 'rgba(255,255,255,0.35)',
-            padding: { x: 6, y: 3 },
-        }).setOrigin(1, 1).setScrollFactor(0);
+            padding: { x: 6, y: 6 },
+        }).setOrigin(1, 1).setScrollFactor(0).setDepth(1);
+        this.add.rectangle(W - 8, H, controls.width, 20, 0xffffff, 0.35)
+            .setOrigin(1, 1).setScrollFactor(0).setDepth(0.9);
 
         this.createIngredientList(W);
         this.createReturnHint(W);
@@ -1055,6 +1057,8 @@ class GameScene extends Phaser.Scene {
                 this.patternGfx.clearMask(true);   // النقوش كاملة، والقناع ينشال
                 maskShape.destroy();
                 this.setTitle(this.dialogues.cooking.finish.title);
+                // قائمة المكونات وأسماء البهارات (فوق يمين) ما عاد لها داعي
+                this.ingredientUi.setVisible(false);
                 // سطر المهمة يرجع تحت العنوان بنص التوزيع (العنوان ممكن صغر، فنعيد مكانه)
                 this.missionText
                     .setText(this.dialogues.messages.missionShare)
@@ -1958,39 +1962,42 @@ class GameScene extends Phaser.Scene {
     }
 
     createDialogueBox(W, H) {
-        // صندوق صغير على قد سطرين — نازل لأسفل عشان الشخصيات تبان فوقه
-        const boxH   = 80;
-        const boxTop = H - boxH;   // 370 — رأس الشخصيات (358-362) يبان فوقه
-        const rX     = W - 24;
+        // صندوق واطي تحت مستوى الأرض (أعلاه تحت رجول الشخصيات 402)، عشان يبانون كاملين وهم يتكلمون
+        // اسم المتكلم يمين، والنص جنبه على نفس السطر (ينكسر لسطرين لو طال)، و"E للمتابعة" تحت يسار
+        const boxTop = H - 47;     // 403
+        const boxH   = 46;
+        this.dlgMidY = boxTop + boxH / 2;   // 426 — نص الصندوق
+        this.dlgNameX = W - 30;
 
         this.dlgBg = this.add.rectangle(
             W / 2, boxTop + boxH / 2, W - 36, boxH, 0x1a1a1a
-        ).setAlpha(0.93).setStrokeStyle(1, 0x555555).setDepth(20).setScrollFactor(0).setVisible(false);
+        ).setAlpha(1).setStrokeStyle(1, 0x555555).setDepth(20).setScrollFactor(0).setVisible(false);
 
-        this.dlgName = this.add.text(rX, boxTop + 8, '', {
+        this.dlgName = this.add.text(this.dlgNameX, this.dlgMidY, '', {
             fontFamily: 'Tajawal',
             fontSize: '14px',
             color: '#c8a96e',
             rtl: true,
-            padding: { x: 4, y: 4 },
-        }).setOrigin(1, 0).setDepth(21).setScrollFactor(0).setVisible(false);
+            padding: { x: 4, y: 6 },
+        }).setOrigin(1, 0.5).setDepth(21).setScrollFactor(0).setVisible(false);
 
-        this.dlgText = this.add.text(rX, boxTop + 30, '', {
+        // مكانه الأفقي وعرض الكسر ينحسبون مع كل سطر (showDialogueLine) حسب طول الاسم
+        this.dlgText = this.add.text(0, this.dlgMidY, '', {
             fontFamily: 'Tajawal',
-            fontSize: '17px',
+            fontSize: '15px',
             color: '#f0ede8',
             rtl: true,
-            wordWrap: { width: W - 72 },
+            lineSpacing: -2,
             padding: { x: 4, y: 6 },
-        }).setOrigin(1, 0).setDepth(21).setScrollFactor(0).setVisible(false);
+        }).setOrigin(1, 0.5).setDepth(21).setScrollFactor(0).setVisible(false);
 
-        this.dlgHint = this.add.text(rX, H - 7, '', {
+        this.dlgHint = this.add.text(26, H - 3, '', {
             fontFamily: 'Tajawal',
             fontSize: '12px',
             color: '#888888',
             rtl: true,
             padding: { x: 4, y: 4 },
-        }).setOrigin(1, 1).setDepth(21).setScrollFactor(0).setVisible(false);
+        }).setOrigin(0, 1).setDepth(21).setScrollFactor(0).setVisible(false);
     }
 
     // قائمة المكونات فوق يمين — ٤ خانات (صفين × خانتين)، مخفية لين تخلص الجدة كلامها
@@ -2053,6 +2060,7 @@ class GameScene extends Phaser.Scene {
     }
 
     showIngredientList() {
+        if (this.cookingComplete) return;   // بعد الطبخ القائمة مخفية (حتى لو انضغط زر تجربة)
         this.ingredientUi.setVisible(true);
     }
 
@@ -2414,7 +2422,9 @@ class GameScene extends Phaser.Scene {
 
         this.dlgName.setText(this.dialogues[speaker].name);
         this.dlgName.setColor(isHero ? '#a9bde8' : '#c8a96e');   // البطل بلون ثاني
-        this.dlgText.setText(text);
+        // النص يبدأ يسار الاسم، ويوصل لين قبل "E للمتابعة"
+        const textRight = this.dlgNameX - this.dlgName.width - 6;
+        this.dlgText.setX(textRight).setWordWrapWidth(textRight - 110).setText(text);
 
         const isLast = this.dialogueLine === this.dialogueLines.length - 1;
         this.dlgHint.setText(isLast ? 'E للإغلاق' : 'E للمتابعة');
