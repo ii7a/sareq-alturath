@@ -17,7 +17,16 @@
             align-items: center;
             min-height: 100vh;
         }
-        canvas { display: block; }
+        /* اللعبة تاخذ النافذة كلها، وPhaser يكبّرها ويصغّرها جواها (Scale.FIT) ويحطها بالنص */
+        /* direction: ltr — الصفحة rtl، وهذا كان يدفّ اللعبة لليمين بدل النص (التوسيط حق Phaser يحسب من اليسار).
+           النص العربي داخل اللعبة ما يتأثر: Phaser يرسمه rtl بنفسه */
+        #game-container { width: 100vw; height: 100vh; overflow: hidden; direction: ltr; }
+        /* البكسل يبقى حاد لما المتصفح يكبّر اللعبة (بدل ما يصير ناعم ومموّه) */
+        canvas {
+            display: block;
+            image-rendering: crisp-edges;   /* للمتصفحات القديمة */
+            image-rendering: pixelated;
+        }
     </style>
 </head>
 <body>

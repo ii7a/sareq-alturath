@@ -2663,9 +2663,19 @@ class GameScene extends Phaser.Scene {
 
 const config = {
     type: Phaser.AUTO,
-    width: 800,
-    height: 450,
     parent: 'game-container',
+    // اللعبة تكبر وتصغر مع النافذة: Phaser يكبّر الشاشة كلها (16:9) لين تملأ النافذة بدون قص، ويحطها بالنص
+    // داخل اللعبة الحجم باقي 800×450، فكل الأرقام في الكود ما تتغيّر
+    // البكسل يبقى حاد بالـ CSS (image-rendering: pixelated في index.html) — مو pixelArt (CLAUDE.md)
+    scale: {
+        mode: Phaser.Scale.FIT,
+        autoCenter: Phaser.Scale.CENTER_BOTH,
+        width: 800,
+        height: 450,
+        // ما تكبر أكثر من ضعفين: على الشاشات الكبيرة كل بكسل ٢×٢ بالضبط والنص واضح
+        // (تحت هالحجم تصغر عادي مع النافذة)
+        max: { width: 1600, height: 900 },
+    },
     roundPixels: true,   // الكاميرا ما توقف بين بكسلين — البكسل يبقى حاد
     physics: {
         default: 'arcade',
@@ -2678,7 +2688,18 @@ let started = false;
 function startGame() {
     if (started) return;
     started = true;
-    new Phaser.Game(config);
+    const game = new Phaser.Game(config);
+
+    // البكسل الحاد (pixelated) بس لما اللعبة بحجمها أو أكبر. لو النافذة أصغر من 800×450،
+    // التصغير الحاد يشيل صفوف بكسل كاملة (الحروف تتكسّر ونقاطها تضيع)، فنخليه ناعم
+    const sharpWhenBig = () => {
+        const big = game.scale.displaySize.width >= config.scale.width;
+        game.canvas.style.imageRendering = big ? 'pixelated' : 'auto';
+    };
+    game.events.once('ready', () => {
+        sharpWhenBig();
+        game.scale.on('resize', sharpWhenBig);
+    });
 }
 
 document.fonts.load('400 16px Tajawal', 'ي').then(startGame);
