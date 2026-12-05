@@ -619,6 +619,7 @@ class GameScene extends Phaser.Scene {
 
         // بعد ما الفيزياء تحرّك المستطيل، الرسمة تلحقه (postupdate = آخر شي في كل فريم)
         this.events.on('postupdate', () => { this.syncHero(); this.followHeroY(); });
+        this.events.on('postupdate', () => this.updateCookSounds());   // صوت التحمير والنار (sound.js)
         this.physics.add.collider(this.player, ground, null, this.shouldCollide, this);
         this.followHero();
 
@@ -655,7 +656,7 @@ class GameScene extends Phaser.Scene {
 
         // تلميح الأزرار — 22px
         this.add.text(W - 12, H - 12,
-            'الأسهم ← → للمشي   مسافة للقفز   ↓ للنزول   E للكلام', {
+            'الأسهم ← → للمشي   مسافة للقفز   ↓ للنزول   E للكلام   M للصوت', {
             fontFamily: 'Tajawal',
             fontSize: '22px',
             color: '#1a1a1a',
@@ -670,6 +671,8 @@ class GameScene extends Phaser.Scene {
 
         this.cursors = this.input.keyboard.createCursorKeys();
         this.eKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
+        // M: يكتم ويرجّع كل الأصوات (sound.js)
+        this.input.keyboard.on('keydown-M', () => SFX.toggleMute());
 
 
         // === أزرار تجربة مؤقتة: ١-٤ تعطيك مكوّن كأنك جبته من صاحبه ===
@@ -928,6 +931,7 @@ class GameScene extends Phaser.Scene {
     // البداية: الكاميرا تتكبّر على القدر والجدة، والبطل يوقف
     startCooking() {
         this.cooking = true;
+        SFX.fire(true);                        // صوت النار طول الطبخ
         this.potTooltip.setVisible(false);
         for (const npc of this.npcs) npc.tooltip.setVisible(false);
         this.titleText.setVisible(false);
@@ -967,6 +971,8 @@ class GameScene extends Phaser.Scene {
     endCooking() {
         this.cooking   = false;
         this.cookPhase = null;
+        SFX.fire(false);
+        SFX.sizzle(0);
         this.stepText.setVisible(false);
         this.titleText.setVisible(true);
         this.hideStepUi();
@@ -991,6 +997,7 @@ class GameScene extends Phaser.Scene {
     // نجحت الخطوة: وقفة قصيرة، وبعدها الخطوة اللي بعدها على طول (الكاميرا تظل مكبّرة)
     stepSucceeded() {
         this.cookPhase = 'result';
+        SFX.success();
         this.time.delayedCall(800, () => {
             if (this.cookStep < GameScene.COOK_STEPS.length) this.startStep(this.cookStep + 1);
             else this.cookingFinished();
@@ -1219,6 +1226,8 @@ class GameScene extends Phaser.Scene {
     // غلط: الجدة تقول السبب، وبعدها نعيد نفس الخطوة
     failStep(lines) {
         this.cookPhase = 'result';
+        SFX.fail();
+        this.noTalkSound = true;   // صوت الحوار ما يطلع هنا، عشان ما يركب على صوت الغلط (openLines)
         this.openLines(lines, 'grandma', () => this.playStep());
     }
 
@@ -1229,6 +1238,19 @@ class GameScene extends Phaser.Scene {
     // الخطوة ٢: كم تقليبة، وكم وقت (٦ ثواني)
     static STIR_COUNT = 10;
     static STIR_TIME  = 6000;
+
+    // أصوات الطبخ، كل فريم (ما تغيّر شي في اللعب):
+    // التحمير وقت لعب الخطوة ١ (يعلى مع الحرارة) والخطوة ٢ (يعلى مع التقليب)، ويسكت وقت الحوار
+    // والنار تهدا مع شريط النار في الخطوة ٤
+    updateCookSounds() {
+        if (!this.cooking) return;
+        const playing = this.cookPhase === 'play' && !this.dialogueOpen;
+        let sizzle = 0;
+        if (playing && this.cookStep === 1) sizzle = 0.3 + 0.7 * this.heat;
+        if (playing && this.cookStep === 2) sizzle = 0.4 + 0.06 * this.stirs;
+        SFX.sizzle(sizzle);
+        SFX.fireSize(this.cookStep === 4 && typeof this.fire === 'number' ? this.fire : 1);
+    }
 
     updateCooking() {
         if (this.cookPhase !== 'play') return;
@@ -1544,6 +1566,7 @@ class GameScene extends Phaser.Scene {
         item.gfx.setVisible(false);
         this.inventory[item.key] = true;
         this.pickTooltip.setVisible(false);
+        SFX.pick();
     }
 
     // ===================== الطبيعة (بكسل) =====================
@@ -2030,6 +2053,7 @@ class GameScene extends Phaser.Scene {
     collectIngredient(key) {
         if (this.collected[key]) return;
         this.collected[key] = true;
+        SFX.ingredient();
         const slot = this.slots[key];
         slot.box.setFillStyle(COLORS.plaster);
         slot.check.setVisible(true);
@@ -2234,6 +2258,7 @@ class GameScene extends Phaser.Scene {
             r.y += r.vy * s;
             if (r.y <= r.top) {
                 r.dead = true;
+                SFX.explode();
                 const n = rand(18, 26);
                 for (let k = 0; k < n; k++) {
                     const a  = (k / n) * Math.PI * 2;
@@ -2298,6 +2323,7 @@ class GameScene extends Phaser.Scene {
                         .setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(101).setAlpha(0);
                     this.tweens.add({ targets: t, alpha: 1, duration: 500 });
                 }
+                SFX.joy();
                 this.ending = 'end';
             },
         });
@@ -2386,6 +2412,9 @@ class GameScene extends Phaser.Scene {
         this.dialogueOpen  = true;
         this.dialogueNpc   = npcKey;
         this.dialogueLine  = 0;
+        // صوت فتح الحوار — مو بعد غلط الطبخ (failStep)، لأن له صوته
+        if (!this.noTalkSound) SFX.talk();
+        this.noTalkSound = false;
 
         this.showDialogueLine();
 
@@ -2519,6 +2548,9 @@ class GameScene extends Phaser.Scene {
         } else {
             this.walkTime = 0;
         }
+
+        // صوت خطوة مع كل تبديل بين رسمتين المشي — بس وهو يمشي على الأرض (مو واقف ولا بالهوا)
+        if (body.blocked.down && vx !== 0 && frame !== this.heroImg.texture.key) SFX.step();
 
         this.heroImg
             .setTexture(frame)
