@@ -24,7 +24,12 @@ const SFX = (() => {
 
     // ===== البداية: أول ضغطة زر =====
     function unlock() {
-        if (ctx || failed) return;
+        if (failed) return;
+        // لو الصوت موجود بس موقوف (Safari يوقفه أحياناً) نرجّعه مع كل ضغطة
+        if (ctx) {
+            try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) { /* نكمل بدون صوت */ }
+            return;
+        }
         try {
             const AC = window.AudioContext || window.webkitAudioContext;
             if (!AC) { failed = true; return; }
@@ -43,7 +48,10 @@ const SFX = (() => {
             failed = true;
         }
     }
+    // زر أو نقرة أو لمسة (Safari ما يشغّل الصوت إلا بعد تفاعل من اللاعب). webkitAudioContext فوق لـ Safari القديم
     window.addEventListener('keydown', unlock);
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('touchstart', unlock);
 
     // ===== أدوات =====
     // نغمة وحدة: موجة بتردد freq، تبدأ بعد delay ثانية، وتطول dur، وتطلع وتنزل بنعومة

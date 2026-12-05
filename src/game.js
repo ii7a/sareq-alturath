@@ -492,6 +492,10 @@ class GameScene extends Phaser.Scene {
         const W = this.scale.width;
         const H = this.scale.height;
 
+        // شاشة البداية فوق اللعبة. اللعبة تنرسم وراها بس واقفة لين يضغط اللاعب (this.started)
+        this.started = false;
+        this.scene.launch('StartScene');
+
         this.dialogues   = this.cache.json.get('dialogues');
         this.dialogueOpen = false;
         this.dialogueLine = 0;
@@ -674,7 +678,7 @@ class GameScene extends Phaser.Scene {
         this.cursors = this.input.keyboard.createCursorKeys();
         this.eKey    = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
         // M: يكتم ويرجّع كل الأصوات (sound.js)
-        this.input.keyboard.on('keydown-M', () => SFX.toggleMute());
+        this.input.keyboard.on('keydown-M', () => { if (this.started) SFX.toggleMute(); });
 
 
         // === أزرار تجربة مؤقتة: ١-٤ تعطيك مكوّن كأنك جبته من صاحبه ===
@@ -686,7 +690,7 @@ class GameScene extends Phaser.Scene {
         const testKeys = testMode ? { ONE: 'butcher', TWO: 'attar', THREE: 'woodcutter', FOUR: 'baker' } : {};
         for (const [code, owner] of Object.entries(testKeys)) {
             this.input.keyboard.on('keydown-' + code, () => {
-                if (this.dialogueOpen || this.cooking || this.ending) return;
+                if (!this.started || this.dialogueOpen || this.cooking || this.ending) return;
                 const q = this.quests[owner];
                 if (q.done) return;
                 q.asked = true;
@@ -2735,6 +2739,16 @@ class GameScene extends Phaser.Scene {
         const body = this.player.body;
         const { left, right, space } = this.cursors;
 
+        // قبل ما تبدأ اللعبة (شاشة البداية فوقها): البطل واقف، وكل ضغطة تنقرا وتنرمى،
+        // فالضغطة اللي تبدأ فيها اللعبة ما تنحسب داخلها
+        if (!this.started) {
+            body.setVelocityX(0);
+            for (const k of [this.eKey, space, this.cursors.down, ...this.spiceKeys]) {
+                Phaser.Input.Keyboard.JustDown(k);
+            }
+            return;
+        }
+
         // النهاية: البطل واقف، والطراطيع تشتغل. في شاشة النهاية E يعيد اللعبة من البداية
         // (نعيد تحميل الصفحة: أضمن من إعادة المشهد، كل شي يرجع زي أول مرة)
         if (this.ending) {
@@ -2853,13 +2867,95 @@ const config = {
         default: 'arcade',
         arcade: { gravity: { y: 700 }, debug: false },
     },
-    scene: [GameScene],
+    scene: [GameScene],   // + StartScene (تنضاف في startGame، لأنها معرّفة تحت)
 };
+
+// ===== شاشة البداية (قرار ٥ ديسمبر) =====
+// البوستر (img/poster.jpg) بالنص بارتفاع الشاشة كامل، والجوانب غامقة، وتحت سطر يومض.
+// أي زر أو نقرة: الصوت يشتغل (sound.js يسمع نفس الضغطة)، والكانفس ياخذ الـ focus،
+// والشاشة تتلاشى، وبعدها GameScene تبدأ (started). الضغطة نفسها ما تنحسب داخل اللعبة.
+// لو البوستر ما تحمّل: اسم اللعبة بخط كبير بداله
+class StartScene extends Phaser.Scene {
+    constructor() {
+        super({ key: 'StartScene' });
+    }
+
+    preload() {
+        this.posterFailed = false;
+        this.load.on('loaderror', () => { this.posterFailed = true; });
+        this.load.image('poster', 'img/poster.jpg');
+    }
+
+    create() {
+        const W = this.scale.width, H = this.scale.height;
+        const objs = [];
+
+        // خلفية غامقة (كحلي غامق قريب من ليل السما)
+        objs.push(this.add.rectangle(0, 0, W, H, 0x14182B).setOrigin(0, 0));
+
+        if (!this.posterFailed && this.textures.exists('poster')) {
+            const src = this.textures.get('poster').getSourceImage();
+            const h = H, w = Math.round(src.width * H / src.height);   // ارتفاع الشاشة كامل
+            objs.push(this.add.image(W / 2, H / 2, 'poster').setDisplaySize(w, h));
+        } else {
+            objs.push(this.add.text(W / 2, H / 2 - 30, 'سارق التراث', {
+                fontFamily: 'Tajawal', fontSize: '64px', color: '#F3EEE6',
+                rtl: true, padding: { x: 8, y: 12 },
+            }).setOrigin(0.5));
+        }
+
+        // السطر اللي يومض تحت، فوق البوستر
+        const hint = this.add.text(W / 2, H - 22, 'اضغط أي زر أو انقر للبدء', {
+            fontFamily: 'Tajawal', fontSize: '18px', color: '#F3EEE6', rtl: true,
+            backgroundColor: 'rgba(27,27,27,0.8)', padding: { x: 12, y: 6 },
+        }).setOrigin(0.5, 1);
+        objs.push(hint);
+        this.tweens.add({ targets: hint, alpha: 0.25, duration: 600, yoyo: true, repeat: -1 });
+
+        const begin = () => {
+            if (this.begun) return;
+            this.begun = true;
+            // الكانفس ياخذ الـ focus عشان الأزرار توصل للعبة (Safari على ماك)
+            const canvas = this.game.canvas;
+            canvas.setAttribute('tabindex', '0');
+            canvas.focus();
+            window.focus();
+            this.tweens.killTweensOf(hint);
+            this.tweens.add({
+                targets: objs, alpha: 0, duration: 500,
+                onComplete: () => {
+                    this.scene.get('GameScene').started = true;
+                    this.scene.stop();
+                },
+            });
+        };
+        this.input.keyboard.once('keydown', begin);
+        this.input.once('pointerdown', begin);
+    }
+}
+
+// الأزرار تنقرا من مكانها على الكيبورد (event.code)، مو من الحرف المكتوب:
+// لو كيبورد اللاعب عربي، زر E يكتب "ث" وكود الحرف يختلف (خصوصاً في Safari على ماك).
+// Phaser يقرا event.keyCode، فنصلّحه قبل ما يوصله (capture على window يشتغل قبل Phaser)
+const KEY_BY_CODE = {
+    KeyE: 69, KeyM: 77,
+    Digit1: 49, Digit2: 50, Digit3: 51, Digit4: 52, Digit5: 53,
+};
+for (const type of ['keydown', 'keyup']) {
+    window.addEventListener(type, (event) => {
+        const keyCode = KEY_BY_CODE[event.code];
+        if (keyCode && event.keyCode !== keyCode) {
+            try { Object.defineProperty(event, 'keyCode', { value: keyCode }); } catch (e) { /* نخليه زي ما هو */ }
+        }
+    }, true);
+}
 
 let started = false;
 function startGame() {
     if (started) return;
     started = true;
+    // StartScene تنفتح من GameScene وتنرسم فوقها (بعدها في القائمة)
+    config.scene = [GameScene, StartScene];
     const game = new Phaser.Game(config);
 
     // البكسل الحاد (pixelated) بس لما اللعبة بحجمها أو أكبر. لو النافذة أصغر من 800×450،
