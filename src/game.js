@@ -681,7 +681,7 @@ class GameScene extends Phaser.Scene {
         const testKeys = testMode ? { ONE: 'butcher', TWO: 'attar', THREE: 'woodcutter', FOUR: 'baker' } : {};
         for (const [code, owner] of Object.entries(testKeys)) {
             this.input.keyboard.on('keydown-' + code, () => {
-                if (this.dialogueOpen || this.cooking) return;
+                if (this.dialogueOpen || this.cooking || this.ending) return;
                 const q = this.quests[owner];
                 if (q.done) return;
                 q.asked = true;
@@ -2092,7 +2092,7 @@ class GameScene extends Phaser.Scene {
         makePersonTexture(this, 'npc_' + key + '_color', rows, pal, false);
 
         const left = Math.round((x - w / 2) / PX) * PX;   // على شبكة البكسل
-        this.add.image(left, groundTop, 'npc_' + key + '_gray')
+        const grayImg = this.add.image(left, groundTop, 'npc_' + key + '_gray')
             .setOrigin(0, 1).setDepth(1).setFlipX(faceLeft);
         const colorImg = this.add.image(left, groundTop, 'npc_' + key + '_color')
             .setOrigin(0, 1).setDepth(1).setFlipX(faceLeft).setAlpha(this.groupMix[1]);
@@ -2103,7 +2103,8 @@ class GameScene extends Phaser.Scene {
         // كل شخص له تلميح "كلام [E]" خاص فيه، فوق راسه، يختفي بعد أول كلام معه هو
         const tooltip = this.makeTooltip('كلام  [E]')
             .setPosition(left + w / 2, groundTop - h - 6);
-        this.npcs.push({ key, sprite, tooltip, talked: false });
+        // images: الرسمتين (رمادي وملوّن) — نحتاجها عشان ننقل الشخص في النهاية (endingLineUp)
+        this.npcs.push({ key, sprite, tooltip, talked: false, images: [grayImg, colorImg] });
     }
 
     // أقرب شخص للبطل في مدى الكلام، أو null
@@ -2131,9 +2132,175 @@ class GameScene extends Phaser.Scene {
     // بعد الطبخ: كل كلام مع واحد من أهل القرية = عطاه المحشوش
     // (الأربعة أصحاب المهمات، والثلاثة عند المدخل ينحسبون واحد بمشهد النهاية. الجدة ما تنحسب)
     // لما ياخذ آخر واحد، سطر المهمة يختفي
+    // وبعدها: الصحن يختفي من يد البطل، وتبدأ النهاية (startEnding)
     markShared(key) {
         this.shared.add(key);
-        if (this.shared.size >= SHARE_KEYS.length) this.missionText.setVisible(false);
+        if (this.shared.size >= SHARE_KEYS.length) {
+            this.missionText.setVisible(false);
+            this.dishImg.setVisible(false);
+            this.startEnding();
+        }
+    }
+
+    // ===== النهاية (قرار ٥ ديسمبر) =====
+    // ١ الشاشة تتلاشى لأسود بسرعة ← ٢ كل أهل القرية صف عند المدخل والبطل بالنص، والشاشة ترجع
+    // ٣ طراطيع ٥ ثواني تقريباً ← ٤ أسود، وشاشة النهاية (dialogues.json ← ending) ← ٥ E يعيد اللعبة
+    // this.ending: 'fade' ← 'fireworks' ← 'endFade' ← 'end'. وقتها البطل ما يتحرك (update)
+    startEnding() {
+        if (this.ending) return;
+        this.ending = 'fade';
+        const W = this.scale.width, H = this.scale.height;
+        for (const npc of this.npcs) npc.tooltip.setVisible(false);
+        this.potTooltip.setVisible(false);
+        this.pickTooltip.setVisible(false);
+
+        // مستطيل أسود فوق كل شي (ثابت على الشاشة، فينرسم بـ uiCam)
+        this.blackout = this.add.rectangle(0, 0, W, H, 0x000000)
+            .setOrigin(0, 0).setScrollFactor(0).setDepth(100).setAlpha(0);
+        this.tweens.add({
+            targets: this.blackout, alpha: 1, duration: 400,
+            onComplete: () => {
+                this.endingLineUp();
+                this.time.delayedCall(300, () => {
+                    this.tweens.add({
+                        targets: this.blackout, alpha: 0, duration: 400,
+                        onComplete: () => this.startFireworks(),
+                    });
+                });
+            },
+        });
+    }
+
+    // أهل القرية واقفين جنب بعض عند المدخل، والبطل بالنص. اللي يسار يطالعون يمين واللي يمين يطالعون يسار
+    // الجدة تبقى فوق الجبل
+    endingLineUp() {
+        const groundY = this.scale.height - 48;
+        const heroX   = 400;   // نص الشاشة لما الكاميرا عند أول القرية
+        const spots = [
+            ['elder', 226], ['woman', 268], ['youth', 310], ['attar', 352],
+            ['butcher', 448], ['baker', 490], ['woodcutter', 549],
+        ];
+        for (const [key, x] of spots) {
+            const npc  = this.npcs.find(n => n.key === key);
+            const w    = npc.sprite.width, h = npc.sprite.height;
+            const left = Math.round((x - w / 2) / PX) * PX;   // على شبكة البكسل
+            for (const img of npc.images) img.setPosition(left, groundY).setFlipX(x > heroX);
+            npc.sprite.setPosition(left + w / 2, groundY - h / 2);
+        }
+
+        this.player.body.reset(heroX, groundY - this.player.height / 2);
+        this.standY     = groundY;
+        this.dropping   = false;
+        this.heroFacing = 1;
+        // الكاميرا على طول على المدخل (بدون ما تزحف)
+        for (const cam of [this.bgCam, this.worldCam]) {
+            cam.scrollX = heroX - this.scale.width / 2;
+            cam.scrollY = 0;
+        }
+    }
+
+    // الطراطيع: كل وحدة ترتفع من تحت، وتنفجر نقاط بألوان النقش والجص، والنقاط تنزل شوي وتتلاشى
+    // كلها مربعات بكسل (PX) في Graphics وحدة تنمسح وتنرسم كل فريم — خفيفة
+    startFireworks() {
+        this.ending = 'fireworks';
+        this.fw = {
+            g: this.add.graphics().setDepth(3),
+            t: 0,          // كم صار لها (ملي ثانية)
+            next: 0,       // متى تطلع اللي بعدها
+            rockets: [],
+            sparks: [],
+        };
+    }
+
+    updateFireworks(dt) {
+        const fw = this.fw;
+        const s  = dt / 1000;
+        fw.t += dt;
+        const colors = [...NAQSH, COLORS.plaster];
+        const rand   = Phaser.Math.Between;
+
+        // تطلع طرطيعة كل ربع ثانية تقريباً لين ٤ ثواني (مع الانفجار الأخير ≈ ٥ ثواني)
+        while (fw.t < 4000 && fw.t >= fw.next) {
+            fw.rockets.push({
+                x: rand(30, 245) * PX, y: 330,
+                vy: -rand(330, 420),
+                top: rand(15, 55) * PX,           // وين تنفجر (فوق البيوت)
+                color: colors[rand(0, colors.length - 1)],
+            });
+            fw.next += rand(150, 300);
+        }
+
+        for (const r of fw.rockets) {
+            r.y += r.vy * s;
+            if (r.y <= r.top) {
+                r.dead = true;
+                const n = rand(18, 26);
+                for (let k = 0; k < n; k++) {
+                    const a  = (k / n) * Math.PI * 2;
+                    const sp = rand(100, 170);
+                    const life = rand(800, 1200);
+                    fw.sparks.push({
+                        x: r.x, y: r.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+                        life, max: life,
+                        color: k % 3 === 0 ? COLORS.plaster : r.color,   // لون الطرطيعة ونقاط بيضا
+                    });
+                }
+            }
+        }
+        fw.rockets = fw.rockets.filter(r => !r.dead);
+
+        for (const p of fw.sparks) {
+            p.x += p.vx * s;
+            p.y += p.vy * s;
+            p.vy += 90 * s;                          // تنزل شوي
+            p.vx *= 1 - 1.2 * s;                     // وتبطّي
+            p.life -= dt;
+        }
+        fw.sparks = fw.sparks.filter(p => p.life > 0);
+
+        // الرسم: كل شي على شبكة البكسل، والنقطة ٢×٢ بكسل رسم عشان تبان
+        const snap = v => Math.round(v / PX) * PX;
+        const D = PX * 2;
+        const g = fw.g.clear();
+        for (const r of fw.rockets) {
+            g.fillStyle(COLORS.yellow, 1).fillRect(snap(r.x), snap(r.y), D, D);
+            g.fillStyle(COLORS.yellow, 0.5).fillRect(snap(r.x), snap(r.y) + D, PX, PX * 3);   // ذيل
+        }
+        for (const p of fw.sparks) {
+            // كاملة أول نص عمرها، وبعدين تتلاشى
+            g.fillStyle(p.color, Math.min(1, 2 * p.life / p.max)).fillRect(snap(p.x), snap(p.y), D, D);
+        }
+
+        if (fw.t >= 4000 && !fw.rockets.length && !fw.sparks.length) this.showEndScreen();
+    }
+
+    // أسود، وبعدها شاشة النهاية بالنص: ٣ سطور + "اضغط E عشان تلعب من جديد"
+    showEndScreen() {
+        this.ending = 'endFade';
+        this.fw.g.destroy();
+        const W = this.scale.width, H = this.scale.height;
+        const e = this.dialogues.ending;
+        const style = (size, color) => ({
+            fontFamily: 'Tajawal', fontSize: size, color, rtl: true,
+            align: 'center', padding: { x: 4, y: 6 },
+        });
+        this.tweens.add({
+            targets: this.blackout, alpha: 1, duration: 500,
+            onComplete: () => {
+                const lines = [
+                    [e.title,   '44px', '#F3EEE6', H / 2 - 95],
+                    [e.line,    '24px', '#F3EEE6', H / 2 - 25],
+                    [e.next,    '24px', '#E3B02A', H / 2 + 20],
+                    [e.restart, '16px', '#9A9A9A', H / 2 + 95],
+                ];
+                for (const [text, size, color, y] of lines) {
+                    const t = this.add.text(W / 2, y, text, style(size, color))
+                        .setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(101).setAlpha(0);
+                    this.tweens.add({ targets: t, alpha: 1, duration: 500 });
+                }
+                this.ending = 'end';
+            },
+        });
     }
 
     // وش يقول الشخص الحين — حسب حالة المهمة
@@ -2399,9 +2566,20 @@ class GameScene extends Phaser.Scene {
         return !(this.dropping && obj.passable && Math.abs(obj.body.top - this.dropFromY) < 2);
     }
 
-    update() {
+    update(time, delta) {
         const body = this.player.body;
         const { left, right, space } = this.cursors;
+
+        // النهاية: البطل واقف، والطراطيع تشتغل. في شاشة النهاية E يعيد اللعبة من البداية
+        // (نعيد تحميل الصفحة: أضمن من إعادة المشهد، كل شي يرجع زي أول مرة)
+        if (this.ending) {
+            body.setVelocityX(0);
+            if (this.ending === 'fireworks') this.updateFireworks(delta);
+            // نقرا E كل فريم، عشان ضغطة قبل شاشة النهاية ما تنحسب بعدين
+            const ePressed = Phaser.Input.Keyboard.JustDown(this.eKey);
+            if (this.ending === 'end' && ePressed) window.location.reload();
+            return;
+        }
 
         // وقت الحوار: البطل واقف، ولا يقفز ولا ينزل. تلميحات الكلام مخفية
         if (this.dialogueOpen) {
