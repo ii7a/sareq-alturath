@@ -2173,7 +2173,8 @@ class GameScene extends Phaser.Scene {
 
     // ===== النهاية (قرار ٥ ديسمبر، تعدّلت: التجمّع صار بعد الطبخ على طول) =====
     // بعد share_scene: طراطيع ٥ ثواني تقريباً ← أسود، وشاشة النهاية (dialogues.json ← ending) ← E يعيد اللعبة
-    // this.ending: 'fireworks' ← 'endFade' ← 'end'. وقتها البطل ما يتحرك (update)
+    // ← صفحة الوصفة (showRecipePage)
+    // this.ending: 'fireworks' ← 'recipe' ← 'recipeDone' ← 'endFade' ← 'end'. وقتها البطل ما يتحرك (update)
     startEnding() {
         if (this.ending) return;
         const W = this.scale.width, H = this.scale.height;
@@ -2284,7 +2285,152 @@ class GameScene extends Phaser.Scene {
             g.fillStyle(p.color, Math.min(1, 2 * p.life / p.max)).fillRect(snap(p.x), snap(p.y), D, D);
         }
 
-        if (fw.t >= 4000 && !fw.rockets.length && !fw.sparks.length) this.showEndScreen();
+        if (fw.t >= 4000 && !fw.rockets.length && !fw.sparks.length) this.showRecipePage();
+    }
+
+    // ===== صفحة الوصفة (بعد الطراطيع وقبل شاشة النهاية) =====
+    // ورقة قديمة بالبكسل فوق خلفية معتمة، والنص (dialogues.json ← recipe_page) ينكتب حرف حرف سطر بعد سطر
+    // E وهو ينكتب ما يسوي شي. بعد ما يخلص يطلع "اضغط E للمتابعة"، وE ← شاشة النهاية (showEndScreen)
+    // this.ending: 'recipe' (ينكتب) ← 'recipeDone' (خلص)
+    showRecipePage() {
+        this.ending = 'recipe';
+        const W = this.scale.width, H = this.scale.height;
+        const rp = this.dialogues.recipe_page;
+        const objs = [];
+
+        // الخلفية المعتمة
+        objs.push(this.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0, 0));
+
+        // الورقة (بوحدة بكسل رسم): x0..x0+w، y0..y0+h
+        const x0 = 44, y0 = 4, w = 178, h = 142;
+        const paperGfx = this.add.graphics();
+        this.drawRecipePaper(paperGfx, x0, y0, w, h);
+        objs.push(paperGfx);
+
+        // النصوص: كل وحدة تنحط بمكانها بالنص كامل (عشان نعرف طولها)، وبعدين تنمسح وتنكتب حرف حرف
+        const brown = '#4A2E17';
+        const style = (size, color, extra = {}) => ({
+            fontFamily: 'Tajawal', fontSize: size, color, rtl: true,
+            padding: { x: 4, y: 6 }, ...extra,
+        });
+        const cx     = W / 2;
+        const right  = (x0 + w) * PX - 30;          // حافة النص يمين
+        const wrapW  = w * PX - 60;
+        const body   = (size, color) => style(size, color, { align: 'right', lineSpacing: 4, wordWrap: { width: wrapW } });
+        const blocks = [
+            // [النص، الستايل، محاذاة (center/right)، المسافة قبله]
+            [rp.title,            style('34px', brown, { fontStyle: 'bold' }), 'center', 0],
+            [rp.subtitle,         style('17px', '#7A5532'),                   'center', -6],
+            [rp.story,            body('17px', brown),                        'right', 16],
+            [rp.ingredientsTitle, style('17px', brown, { fontStyle: 'bold' }), 'right', 12],
+            [rp.ingredients,      body('17px', brown),                        'right', -4],
+            [rp.quote,            body('17px', brown),                        'right', 16],
+            [rp.closing,          body('17px', '#7A3A1E'),                    'right', 8],
+        ];
+        let y = (y0 + 11) * PX;   // تحت زخرفة فوق
+        this.recipeLines = [];
+        for (const [text, st, align, gap] of blocks) {
+            y += gap;
+            // العنوان والسطر اللي تحته بالنص (يكبرون من النص للجهتين وهم ينكتبون)
+            const t = align === 'center'
+                ? this.add.text(cx, y, text, st).setOrigin(0.5, 0)
+                : this.add.text(right, y, text, st).setOrigin(1, 0);
+            y += t.height - 6;
+            this.recipeLines.push({ obj: t, full: text });
+            t.setText('');
+            objs.push(t);
+        }
+
+        // "اضغط E للمتابعة" — تحت، فوق زخرفة تحت. يطلع بعد ما يخلص النص
+        this.recipeContinue = this.add.text(cx, (y0 + h - 12) * PX, rp.continue, style('14px', '#8A6A48'))
+            .setOrigin(0.5, 1).setVisible(false);
+        objs.push(this.recipeContinue);
+
+        // فوق كل شي (فوق الطراطيع والمستطيل الأسود)، ثابتة على الشاشة (uiCam)
+        objs.forEach((o, i) => o.setScrollFactor(0).setDepth(102 + (i ? 1 : 0)).setAlpha(0));
+        this.recipeObjs = objs;
+        this.recipeTyping = { line: 0, chars: 0, wait: 600 };   // يبدأ يكتب بعد ما تبان الورقة
+        this.tweens.add({ targets: objs, alpha: 1, duration: 400 });
+    }
+
+    // ينكتب حرف حرف: 40 حرف في الثانية تقريباً، ووقفة قصيرة بين كل سطر والثاني
+    updateRecipeTyping(dt) {
+        const tp = this.recipeTyping;
+        tp.wait -= dt;
+        while (tp.wait <= 0 && this.ending === 'recipe') {
+            const ln = this.recipeLines[tp.line];
+            tp.chars++;
+            ln.obj.setText(ln.full.slice(0, tp.chars));
+            tp.wait += 25;
+            if (tp.chars >= ln.full.length) {
+                tp.line++;
+                tp.chars = 0;
+                tp.wait += 250;
+                if (tp.line >= this.recipeLines.length) this.finishRecipeTyping();
+            }
+        }
+    }
+
+    // تنادى لما يخلص آخر سطر: النص كله كامل، ويطلع "اضغط E للمتابعة"
+    finishRecipeTyping() {
+        for (const ln of this.recipeLines) ln.obj.setText(ln.full);
+        this.recipeContinue.setVisible(true);
+        this.ending = 'recipeDone';
+    }
+
+    // E بعد الوصفة: الصفحة تختفي، وشاشة النهاية
+    closeRecipePage() {
+        this.tweens.add({
+            targets: this.recipeObjs, alpha: 0, duration: 400,
+            onComplete: () => this.recipeObjs.forEach(o => o.destroy()),
+        });
+        this.showEndScreen();
+    }
+
+    // ورقة قديمة: لون مصفر، حواف متآكلة، ظل خفيف، بقع، وزخرفة نقوش القرية فوق وتحت
+    drawRecipePaper(g, x0, y0, w, h) {
+        const rnd   = seededRandom(1447);   // ثابت: الحواف نفسها كل مرة
+        const paper = 0xEAD9AE, edge = 0xD6BA82, stain = 0xDFC994;
+
+        // الظل
+        g.fillStyle(0x000000, 0.35).fillRect((x0 + 2) * PX, (y0 + 2) * PX, w * PX, h * PX);
+        // الورقة بدون الحافة الخارجية
+        px(g, paper, x0 + 1, y0 + 1, w - 2, h - 2);
+        // الحافة الخارجية متآكلة: بعض البكسلات ناقصة، والزوايا مقصوصة
+        for (let x = x0 + 2; x < x0 + w - 2; x++) {
+            if (rnd() > 0.3) px(g, edge, x, y0, 1, 1);
+            if (rnd() > 0.3) px(g, edge, x, y0 + h - 1, 1, 1);
+        }
+        for (let y = y0 + 2; y < y0 + h - 2; y++) {
+            if (rnd() > 0.3) px(g, edge, x0, y, 1, 1);
+            if (rnd() > 0.3) px(g, edge, x0 + w - 1, y, 1, 1);
+        }
+        // حلقة أغمق شوي جوا الحافة (الورق يصفرّ من أطرافه)، ومتقطعة
+        for (let x = x0 + 1; x < x0 + w - 1; x++) {
+            if (rnd() > 0.45) px(g, edge, x, y0 + 1, 1, 1);
+            if (rnd() > 0.45) px(g, edge, x, y0 + h - 2, 1, 1);
+        }
+        for (let y = y0 + 1; y < y0 + h - 1; y++) {
+            if (rnd() > 0.45) px(g, edge, x0 + 1, y, 1, 1);
+            if (rnd() > 0.45) px(g, edge, x0 + w - 2, y, 1, 1);
+        }
+        // (الزوايا مقصوصة: الحافة الخارجية تبدأ بعد الزاوية بـ ٢)
+        // بقع خفيفة
+        for (let i = 0; i < 14; i++) {
+            const sx = x0 + 6 + Math.floor(rnd() * (w - 14));
+            const sy = y0 + 14 + Math.floor(rnd() * (h - 28));
+            px(g, stain, sx, sy, 1 + Math.floor(rnd() * 3), 1 + Math.floor(rnd() * 2));
+        }
+
+        // الزخرفة: صف مثلثات صغير بالنص على خط أسود، ومعيّن على كل جهة (فوق وتحت)
+        const n  = 9;
+        const sx = x0 + Math.floor((w - (6 * n + 1)) / 2);
+        for (const base of [y0 + 7, y0 + h - 4]) {
+            px(g, COLORS.black, sx - 2, base, 6 * n + 5, 1);   // الخط الأسود
+            for (let k = 0; k < n; k++) pixelTriangle(g, sx + k * 6, base - 1, NAQSH[k % 4]);
+            pixelDiamond(g, sx - 7, base - 3, NAQSH[(n + 1) % 4]);
+            pixelDiamond(g, sx + 6 * n + 7, base - 3, NAQSH[(n + 2) % 4]);
+        }
     }
 
     // أسود، وبعدها شاشة النهاية بالنص: ٣ سطور + "اضغط E عشان تلعب من جديد"
@@ -2594,8 +2740,15 @@ class GameScene extends Phaser.Scene {
         if (this.ending) {
             body.setVelocityX(0);
             if (this.ending === 'fireworks') this.updateFireworks(delta);
-            // نقرا E كل فريم، عشان ضغطة قبل شاشة النهاية ما تنحسب بعدين
+            // نقرا E كل فريم، عشان ضغطة قبل صفحة الوصفة أو شاشة النهاية ما تنحسب بعدين
             const ePressed = Phaser.Input.Keyboard.JustDown(this.eKey);
+            // E وهو ينكتب ما يسوي شي: الصفحة لازم تنكتب كاملة. والضغطة تنقرا وتنرمى هنا،
+            // فما تنحفظ وتقفل الصفحة أول ما تخلص الكتابة
+            if (this.ending === 'recipe') {
+                this.updateRecipeTyping(delta);
+            } else if (this.ending === 'recipeDone' && ePressed) {
+                this.closeRecipePage();                     // ← شاشة النهاية
+            }
             if (this.ending === 'end' && ePressed) window.location.reload();
             return;
         }
